@@ -13,6 +13,14 @@ docker compose up -d --force-recreate
 `--force-recreate` replaces the containers with ones from the new image and re-attaches the
 same named volumes, so instance state is kept.
 
+## Docker sidecar image
+
+For instances with `docker.env`, `scripts/update.sh` also pulls the pinned `docker:*-dind-rootless` sidecar image and
+recreates `dind-<name>` and `orca-<name>` with the rest (`--force-recreate`). The sidecar shares the network namespace
+of `ts-<name>`, so whenever `ts-<name>` is recreated, `dind-<name>` and `orca-<name>` must be recreated too (stale
+netns); a full `up -d --force-recreate` does this. Inner images and volumes stay in `<name>-docker`. Inner containers
+stop during the recreate and do not come back unless they have a restart policy. See [docker.md](docker.md).
+
 ## Never use `docker compose down -v` to upgrade
 
 `docker compose down -v` deletes the named volumes. That destroys each instance's Orca

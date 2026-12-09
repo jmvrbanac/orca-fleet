@@ -34,11 +34,19 @@ your explicit `approve` before acting on a handoff.
 ## Docs
 
 - [docs/host-secrets.md](docs/host-secrets.md) secrets layout, modes, ownership, preflight
+- [docs/docker.md](docs/docker.md) opt-in nested Docker per instance (`docker.env`)
 - [docs/upgrade.md](docs/upgrade.md) upgrading without losing state
 - [docs/acl.md](docs/acl.md) tags, tiers and the policy
 - [docs/prod-approval.md](docs/prod-approval.md) how the prod approval gate works
 - [docs/prod-approval-test.md](docs/prod-approval-test.md) manual test script for it
 - [docs/acceptance.md](docs/acceptance.md) user-run acceptance runbook and static checks
+
+## Docker in an instance (optional)
+
+An instance gets its own Docker daemon (a privileged `dind-<name>` sidecar, loopback only, state in a
+per-instance volume) only if `fleet/instances/<name>/docker.env` exists. It needs a one-time host
+AppArmor profile (`scripts/setup-apparmor.sh`) and is not recommended for prod instances. See
+[docs/docker.md](docs/docker.md).
 
 ## Updating
 

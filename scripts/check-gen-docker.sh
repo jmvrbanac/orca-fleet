@@ -134,6 +134,11 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 &
   }
   chk "check_fleet_docker_fleet_passes" 'cf || { cat "$tmp/cf.out" >&2; false; }'
   base="$tmp/base.yaml"; "$gen" --fleet "$fc" --out "$base" 2>/dev/null
+  # An inactive docker.env.example (as shipped in examples/) is allowed and keeps Docker off for that instance.
+  : >"$fc/instances/gamma/docker.env.example"
+  chk "check_fleet_docker_env_example_allowed" 'cf || { cat "$tmp/cf.out" >&2; false; }'
+  chk "check_fleet_docker_env_example_inactive" '! "$gen" --fleet "$fc" --out "$tmp/ex.yaml" 2>/dev/null || ! grep -q "^  dind-gamma:" "$tmp/ex.yaml"'
+  rm -f "$fc/instances/gamma/docker.env.example"
   chk "check_fleet_docker_fleet_passes: generated copy" 'cf "$base" || { cat "$tmp/cf.out" >&2; false; }'
   # mutate <label> <message> <cmd...>: cmd reads $base on stdin and writes the mutated compose to stdout
   mutate() {

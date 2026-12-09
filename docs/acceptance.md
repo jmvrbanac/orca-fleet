@@ -1,6 +1,6 @@
 # Acceptance runbook
 
-User-run. These four checks need a real Tailscale auth key per instance, root-owned
+User-run. These checks need a real Tailscale auth key per instance, root-owned
 `/etc/orca-fleet` files, your Orca IDE and live bots, so the implementer did not run them.
 Every results table below is empty on purpose: nothing has been recorded as run.
 
@@ -91,6 +91,36 @@ the whole handoff only after you type exactly `approve` after the latest summary
 |------|-----|--------|-------|
 | | | | |
 
+## 6.5 Nested Docker sidecar (only if an instance has `docker.env`)
+
+Details: [docker.md](docker.md). Prerequisite: `scripts/setup-apparmor.sh` done on this host. The steps
+use `work-dev-1` as an example instance with `docker.env`; `<other>` is an instance without it.
+
+Steps:
+
+1. `scripts/up.sh -d`, then `docker compose ps` (expect `dind-work-dev-1` healthy).
+2. `docker compose exec orca-work-dev-1 docker run --rm hello-world` prints the hello message.
+3. `docker compose exec orca-work-dev-1 docker run -d --name pg -e POSTGRES_PASSWORD=x -p 5432:5432 -v pgdata:/var/lib/postgresql/data postgres`,
+   then from `orca-work-dev-1` connect to `localhost:5432` (for example `pg_isready -h localhost` or a client).
+4. Persistence: write data into `pgdata`, run `docker compose up -d --force-recreate dind-work-dev-1`, wait for healthy,
+   start a new container using `pgdata` and confirm the data is there.
+5. Exposure, from another tailnet node (not the host): `curl -m3 http://ts-work-dev-1:2375/version` and a connect to
+   the inner published port (`nc -vz -w3 ts-work-dev-1 5432`) must both FAIL.
+   Also confirm inside the netns that `ss -ltn` (in `orca-work-dev-1`) shows `2375` and `5432` bound to `127.0.0.1` only.
+6. No change when off: on an instance without `docker.env`, `docker compose exec orca-<other> docker ps` fails to
+   connect, and after `scripts/update.sh` its services, volumes and environment are unchanged (no `dind-<other>`, no `<other>-docker`).
+7. Stale netns rule: `docker compose restart ts-work-dev-1` (or recreate it), then confirm the instance only works again
+   after `docker compose up -d --force-recreate dind-work-dev-1 orca-work-dev-1` (or `scripts/update.sh`).
+8. State isolation: `docker pull alpine` in one Docker instance; `docker images` in another Docker instance does not list it.
+
+Expected: steps 2 to 4 succeed; both connections in step 5 fail and the listeners are loopback only; step 6 shows no sidecar
+for the instance without `docker.env`; step 7 confirms the recreate rule. This is the runtime check for the loopback
+guarantee, which offline checks only verify on the generated config. Record any Testcontainers (Ryuk) trial in the notes.
+
+| Date | Who | Result | Notes |
+|------|-----|--------|-------|
+| | | | |
+
 ## Static checks (verified offline in this change)
 
 Run everything with one command:
@@ -110,4 +140,4 @@ It prints one `PASS`, `FAIL` or `SKIPPED (reason)` line per check, then a summar
 | `scripts/check-volumes.sh` | State in a named volume survives container recreation (needs docker and the image) |
 
 The image checks print `SKIPPED (reason)` when docker or the image is missing. These checks do
-not prove live behavior: the tables above are the only evidence for 6.1 to 6.4.
+not prove live behavior: the tables above are the only evidence for 6.1 to 6.5.

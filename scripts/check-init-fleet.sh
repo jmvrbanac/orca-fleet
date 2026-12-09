@@ -8,6 +8,7 @@ tmp="$(mktemp -d)" || exit 1; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/r" && cp -r "$repo/scripts" "$repo/examples" "$tmp/r/" && git -C "$tmp/r" init -q . && git -C "$tmp/r" add -A >/dev/null 2>&1 && git -C "$tmp/r" -c user.name=t -c user.email=t@t commit -qm x
 r="$tmp/r"; fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 chk "init-fleet creates fleet/" '"$r/scripts/init-fleet.sh" >/dev/null && [ -f "$r/fleet/policy.hujson" ] && [ -f "$r/fleet/instances/work-prod-1/CLAUDE.md" ] && [ -s "$r/fleet/.init-from" ]'
+chk "init-fleet ships docker.env.example inactive (no live docker.env)" '[ -f "$r/fleet/instances/work-dev-1/docker.env.example" ] && ! ls "$r"/fleet/instances/*/docker.env >/dev/null 2>&1'
 chk "init-fleet refuses to overwrite" '! "$r/scripts/init-fleet.sh" >/dev/null 2>&1'
 chk "strict ACL check fails on the placeholder" '! "$r/scripts/check-acl.sh" --strict >/dev/null 2>&1'
 sed -i 's/you@example\.com/me@mail.test/g' "$r/fleet/policy.hujson"

@@ -140,7 +140,7 @@ done
 secret_re='(\.(env|key|pem)$|(^|/)id_[^/]*$|(^|/)known_hosts$|(^|/)compose\.override\.ya?ml$|(^|/)docker-compose\.override\.ya?ml$)'
 if git ls-files | grep -vE '^examples/instances/[^/]+/(tailscale|docker)\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
 if git ls-files fleet compose.yaml | grep . >/dev/null; then bad "fleet/ or generated compose.yaml is tracked by git (they are git-ignored on purpose)"; fi
-if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
+if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env ! -name docker.env.example | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
 # instances/<n>/docker.env is non-secret: only the sidecar limits (and comments) allowed
 for f in "$FLEET"/instances/*/docker.env; do
   [ -f "$f" ] || continue
