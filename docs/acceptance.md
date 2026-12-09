@@ -106,7 +106,7 @@ Steps:
    start a new container using `pgdata` and confirm the data is there.
 5. Exposure, from another tailnet node (not the host): `curl -m3 http://ts-work-dev-1:2375/version` and a connect to
    the inner published port (`nc -vz -w3 ts-work-dev-1 5432`) must both FAIL.
-   Also confirm inside the netns that `ss -ltn` (in `orca-work-dev-1`) shows `2375` and `5432` bound to `127.0.0.1` only.
+   Also confirm inside the shared netns that `2375` and `5432` are bound to `127.0.0.1` only: `docker compose exec dind-work-dev-1 netstat -ltn` (busybox `netstat`; the golden image has no `ss`).
 6. No change when off: on an instance without `docker.env`, `docker compose exec orca-<other> docker ps` fails to
    connect, and after `scripts/update.sh` its services, volumes and environment are unchanged (no `dind-<other>`, no `<other>-docker`).
 7. Stale netns rule: `docker compose restart ts-work-dev-1` (or recreate it), then confirm the instance only works again
