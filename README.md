@@ -1,5 +1,13 @@
 # orca-cluster
 
+> **Unofficial, use at your own risk.** This project is not affiliated with or endorsed by Orca
+> (onorca.dev), Anthropic or Tailscale. It downloads their software at build time, under their own
+> terms; nothing of theirs is redistributed here. Licensed under [Apache 2.0](LICENSE).
+>
+> **Read before deploying:** the prod approval gate is *agent behavior*, not a network-enforced
+> control. A mistake or prompt injection could bypass it, so keep the prod instance's credentials
+> narrowly scoped. See [Known limitations](#known-limitations) and [SECURITY.md](SECURITY.md).
+
 A fleet of Orca server instances (`personal-main`, `work-dev-1`, `work-prod-1`) built from one
 golden image. Each instance runs behind its own Tailscale sidecar with its own tag, SSH keys,
 tokens and Claude config. Tailnet ACLs keep personal and work apart on the tailnet, per-instance Docker networks close the same wall on the Docker host, and the prod bot waits for
@@ -28,3 +36,27 @@ your explicit `approve` before acting on a handoff.
 - [docs/prod-approval.md](docs/prod-approval.md) how the prod approval gate works
 - [docs/prod-approval-test.md](docs/prod-approval-test.md) manual test script for it
 - [docs/acceptance.md](docs/acceptance.md) user-run acceptance runbook and static checks
+
+## Adapting it
+
+`personal-main`, `work-dev-1` and `work-prod-1` are the reference tiers. Rename or add instances by
+following [instances/README.md](instances/README.md). Before the first start, replace the
+`you@example.com` placeholder in `tailscale/policy.hujson` (`scripts/up.sh` refuses to run until you do).
+Secrets never live in this repo; they live on the host (see [docs/host-secrets.md](docs/host-secrets.md)).
+
+## Known limitations
+
+- The prod approval gate is enforced by the agent's instructions only (see [docs/prod-approval.md](docs/prod-approval.md)).
+- The dev-to-prod handoff transport is an open decision, documented in the same file.
+- Per-instance Claude config contents (task 3.3) are left to you.
+- The live acceptance steps (tailnet apply, bring-up, handoff test) are user-run; see [docs/acceptance.md](docs/acceptance.md).
+  Offline checks (`scripts/check-all.sh`) do not prove them.
+
+## Design history
+
+`openspec/` holds the design record (proposal, design, specs, plan, verify, retrospective) for the
+initial change, and `ideation/` the original brainstorm. They are kept for context, not required to use the project.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).

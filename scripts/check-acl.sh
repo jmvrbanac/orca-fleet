@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Usage: scripts/check-acl.sh [policy.hujson]   (default: tailscale/policy.hujson)
+# Usage: scripts/check-acl.sh [--strict] [policy.hujson]   (default: tailscale/policy.hujson)
+# --strict also fails while the you@example.com placeholder login is still in the policy.
 # Local CONVENIENCE evaluator for the policy's embedded `tests` block. Needs bash, awk, jq only.
 # Subset of Tailscale semantics: tag/group/user/autogroup:member sources, `<tag|group|*>:<ports>`
 # destinations, default deny. Tailscale's own `tests` evaluation at apply time is authoritative.
 # Exit 0 when every test passes and every referenced tag/group is defined.
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
+strict=0
+[ "${1:-}" = "--strict" ] && { strict=1; shift; }
 policy="${1:-$repo/tailscale/policy.hujson}"
 [ -f "$policy" ] || { echo "FAIL: $policy not found" >&2; exit 1; }
 
@@ -30,6 +33,10 @@ json=$(strip "$policy") && jq -e . >/dev/null 2>&1 <<<"$json" || { echo "FAIL: p
 
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
+
+if [ "$strict" = 1 ] && grep -q "you@example\.com" "$policy"; then
+  bad "placeholder you@example.com is still in $policy; replace it with your own Tailscale login (docs/acl.md)"
+fi
 
 # Undefined references (tags need a tagOwners entry, groups a groups entry).
 refs=$(jq -r '[(.acls // [])[] | (.src[]?, .dst[]?)] + [(.tests // [])[] | (.src, (.accept // [])[], (.deny // [])[])] | .[]' <<<"$json")

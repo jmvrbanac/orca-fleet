@@ -42,7 +42,7 @@ Paste `tailscale/policy.hujson` into the admin console at Access controls (https
 
 These steps touch your real tailnet and are not run by tooling.
 
-1. Replace `you@example.com`, run `scripts/check-acl.sh`; expect `OK`.
+1. Replace `you@example.com`, run `scripts/check-acl.sh --strict`; expect `OK`. (`--strict` fails while the placeholder remains; `scripts/up.sh` runs it too.)
 2. Failing-policy check: in the admin console paste a copy of the policy with the `acls` block removed. Expected: Save is rejected because the accept tests fail. Do not keep this edit.
 3. Paste the real policy and Save. Expected: accepted, all tests pass.
 4. Drift check: add `{"action": "accept", "src": ["tag:orca-personal"], "dst": ["tag:orca-work-dev:*"]}` to `acls` and Save. Expected: rejected by the `tests` block (personal to work-dev must be denied). Revert the edit.
