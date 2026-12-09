@@ -2,6 +2,10 @@
 # Host-secrets preflight. Source it (defines fleet_preflight) or run it directly.
 #   scripts/preflight.sh [instance ...]   (default: every directory under <fleet>/instances/)
 # Secrets root: FLEET_SECRETS_DIR, default ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}.
+# Docker sidecar: if any instance has docker.env (looked up under $FLEET/instances/<name>/, so set FLEET
+# or source fleet-dir.sh first; skipped when FLEET is unset) and AppArmor is enabled, the profile
+# orca-fleet-dind must be loaded. Fixture overrides: APPARMOR_ENABLED_FILE, APPARMOR_PROFILES_FILE.
+# The real profiles file is root-only: if it cannot be read, that is a WARNING (unknown), not a failure.
 # Fails with a message naming the exact missing path or loose mode.
 
 _fleet_mode() { stat -c '%a' "$1"; }
@@ -39,7 +43,27 @@ fleet_preflight() {
       done < <(find "$root/$name/ssh" -type f)
     fi
   done
+  _fleet_apparmor_check "$@" || rc=1
   return $rc
+}
+
+# _fleet_apparmor_check <instance>...  -> 1 if an instance has docker.env, AppArmor is on and the profile is not loaded
+_fleet_apparmor_check() {
+  local name want=0
+  [ -n "${FLEET:-}" ] || return 0
+  for name in "$@"; do [ -f "$FLEET/instances/$name/docker.env" ] && want=1; done
+  [ "$want" = 1 ] || return 0
+  local en="${APPARMOR_ENABLED_FILE:-/sys/module/apparmor/parameters/enabled}"
+  local pr="${APPARMOR_PROFILES_FILE:-/sys/kernel/security/apparmor/profiles}"
+  [ "$(cat "$en" 2>/dev/null)" = Y ] || return 0
+  if ! grep -q '' "$pr" 2>/dev/null && [ ! -r "$pr" ]; then
+    echo "PREFLIGHT WARN: cannot read $pr (root-only), so could not confirm the AppArmor profile orca-fleet-dind is loaded; if the docker sidecar fails with 'rootlesskit ... operation not permitted', run scripts/setup-apparmor.sh" >&2
+    return 0
+  fi
+  if ! grep -q '^orca-fleet-dind ' "$pr"; then
+    echo "PREFLIGHT FAIL: AppArmor profile orca-fleet-dind is not loaded but an instance has docker.env; run scripts/setup-apparmor.sh" >&2
+    return 1
+  fi
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
