@@ -5,7 +5,7 @@ ACL lets `tag:orca-work-dev` reach the prod bot on port 6768 only. Handoffs are 
 
 ## What the gate is
 
-The prod bot's instruction file (`instances/work-prod-1/CLAUDE.md`) tells it to:
+The prod bot's instruction file (`examples/instances/work-prod-1/CLAUDE.md`, copied to `fleet/instances/work-prod-1/CLAUDE.md`) tells it to:
 
 1. Summarize an incoming handoff in three lines (Sender, Request, Would touch), then stop.
 2. Act only when the user types exactly `approve` in the prod bot's own Orca session: a message

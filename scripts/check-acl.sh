@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/check-acl.sh [--strict] [policy.hujson]   (default: tailscale/policy.hujson)
+# Usage: scripts/check-acl.sh [--strict] [policy.hujson]   (default: <fleet>/policy.hujson; fleet = $FLEET_DIR, ./fleet, else ./examples)
 # --strict also fails while the you@example.com placeholder login is still in the policy.
 # Local CONVENIENCE evaluator for the policy's embedded `tests` block. Needs bash, awk, jq only.
 # Subset of Tailscale semantics: tag/group/user/autogroup:member sources, `<tag|group|*>:<ports>`
@@ -9,7 +9,8 @@ set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 strict=0
 [ "${1:-}" = "--strict" ] && { strict=1; shift; }
-policy="${1:-$repo/tailscale/policy.hujson}"
+. "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
+policy="${1:-$FLEET/policy.hujson}"
 [ -f "$policy" ] || { echo "FAIL: $policy not found" >&2; exit 1; }
 
 # HuJSON -> JSON: drop // and /* */ comments (string-aware) and trailing commas.

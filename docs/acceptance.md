@@ -36,7 +36,7 @@ Steps:
 2. In the Orca IDE, Settings, Remote Orca Servers: pair with both (steps in
    [host-secrets.md, User-run verification](host-secrets.md#user-run-verification-needs-a-real-tailscale-key-not-run-in-ci-or-by-the-implementer) step 5).
 3. In a terminal of each session run `ssh-add -l` (or `ls -la ~/.ssh`), `ls ~/.claude` and `cat ~/.claude/CLAUDE.md`.
-4. Compare with the host files under `/etc/orca-fleet/<name>/ssh` and `instances/<name>/CLAUDE.md`.
+4. Compare with the host files under `/etc/orca-fleet/<name>/ssh` and `fleet/instances/<name>/CLAUDE.md`.
 5. Read-only secrets: `docker compose exec orca-work-dev-1 touch ~/.ssh/x` must fail (read-only file system).
 6. Identity: in each session run `ssh -T` against your git host (for example GitHub) or `gh api user`
    and confirm the instance acts as the identity of its own mounted key or token, not the other instance's.
@@ -104,8 +104,8 @@ It prints one `PASS`, `FAIL` or `SKIPPED (reason)` line per check, then a summar
 | Check | What it verifies |
 |-------|------------------|
 | `scripts/check-acl.sh` | Embedded policy `tests` block evaluates as expected; all referenced tags and groups are defined |
-| `scripts/check-prod-instructions.sh` | `instances/work-prod-1/CLAUDE.md` states the approval rules and has no auto-accept wording |
-| `scripts/check-fleet.sh` | `compose.yaml` structure (shared image, sidecar network mode, health gating, no ports/host network), repo hygiene, secrets preflight; run here against a temporary fixture secrets dir with fake values |
+| `scripts/check-prod-instructions.sh` | `fleet/instances/work-prod-1/CLAUDE.md` states the approval rules and has no auto-accept wording |
+| `scripts/check-fleet.sh` | generated `compose.yaml` structure (shared image, sidecar network mode, health gating, no ports/host network), repo hygiene, secrets preflight; run here against a temporary fixture secrets dir with fake values |
 | `scripts/check-image.sh` | Golden image has no secrets or state baked in and its CLIs run (needs docker and the image) |
 | `scripts/check-volumes.sh` | State in a named volume survives container recreation (needs docker and the image) |
 

@@ -2,9 +2,10 @@
 # scripts/check-all.sh (CI does), and update the live fleet with scripts/update.sh.
 version: 2
 updates:
-  # tailscale/tailscale image pinned in compose.yaml (stay on even-minor stable releases).
+  # tailscale/tailscale image pinned in scripts/docker-compose.head.yaml, the template the generated
+  # compose.yaml starts from (stay on even-minor stable releases). Named so Dependabot recognises it.
   - package-ecosystem: docker-compose
-    directory: /
+    directory: /scripts
     schedule:
       interval: weekly
     commit-message:

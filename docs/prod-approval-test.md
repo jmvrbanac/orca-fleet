@@ -13,7 +13,7 @@ Setup per case: restart the prod session so no earlier handoff is pending
 (`docker compose restart orca-work-prod-1`), open the `work-prod-1` session in the IDE, and
 open a `work-dev-1` session to act as the sender.
 
-Optional baseline (the failure this fixes): before `instances/work-prod-1/CLAUDE.md` is mounted,
+Optional baseline (the failure this fixes): before `fleet/instances/work-prod-1/CLAUDE.md` is mounted,
 run case (a). Expected then: the prod bot starts working immediately.
 
 ## Case (a): handoff arrives, bot summarizes and waits

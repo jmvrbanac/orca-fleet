@@ -19,7 +19,7 @@ What the project tries to guarantee:
 What it does not guarantee:
 
 - **The prod approval gate is not enforced.** It is an instruction to the prod agent
-  (`instances/work-prod-1/CLAUDE.md`). A bug or prompt injection can bypass it. Scope the prod
+  (`examples/instances/work-prod-1/CLAUDE.md`). A bug or prompt injection can bypass it. Scope the prod
   instance's credentials as if the gate did not exist.
 - `env_file` secrets become container environment variables, visible to anything running in the container.
 - The ACL check (`scripts/check-acl.sh`) is a local convenience subset; Tailscale's own evaluation is authoritative.

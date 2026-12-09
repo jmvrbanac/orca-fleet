@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Usage: scripts/check-prod-instructions.sh [file]   (default: instances/work-prod-1/CLAUDE.md)
+# Usage: scripts/check-prod-instructions.sh [file]   (default: <fleet>/instances/work-prod-1/CLAUDE.md)
 # Static check that the prod bot's instruction file states the five approval rules in
 # specific imperative wording, and does not contain wording that would auto-accept.
 # This checks the TEXT only; the agent's behavior is tested by docs/prod-approval-test.md.
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-f="${1:-$repo/instances/work-prod-1/CLAUDE.md}"
+. "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
+f="${1:-$FLEET/instances/work-prod-1/CLAUDE.md}"
+if [ ! -f "$f" ] && [ $# -eq 0 ]; then echo "SKIP: no work-prod-1 instance in $FLEET (nothing to check)"; exit 0; fi
 [ -f "$f" ] || { echo "FAIL: $f does not exist" >&2; exit 1; }
 fail=0
 has()   { grep -qiE -- "$2" "$f" || { echo "FAIL [$1]: missing /$2/" >&2; fail=1; }; }

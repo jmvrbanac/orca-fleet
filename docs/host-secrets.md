@@ -18,7 +18,7 @@ That is an accepted deviation from "mounted read-only" for those: the values are
 `docker inspect` and are inherited by every process in an Orca terminal (including `TS_AUTHKEY`
 in the sidecar and the tokens in the orca container).
 
-The instance's tag is not a secret: it lives in the repo at `instances/<name>/tailscale.env`
+The instance's tag is not a secret: it lives in your fleet directory at `fleet/instances/<name>/tailscale.env`
 (`TS_EXTRA_ARGS=--advertise-tags=tag:...`), a second `env_file` of the sidecar. Never put the
 auth key there.
 `name` is `personal-main` (tag `tag:orca-personal`), `work-dev-1` (tag `tag:orca-work-dev`) or
@@ -58,7 +58,7 @@ Before first start, and whenever you rotate, review `<root>/work-prod-1/` agains
 - [ ] `tokens.env` holds repo-scoped tokens only (for example a fine-grained token limited to the
       deployed repos). No personal access token, no org-wide token, no admin scope.
 - [ ] `ts.env` holds a key carrying exactly `tag:orca-work-prod`.
-- [ ] No other instance's secrets path appears in `compose.yaml` for `orca-work-prod-1`
+- [ ] No other instance's secrets path appears in the generated `compose.yaml` for `orca-work-prod-1`
       (it mounts only `work-prod-1/ssh` and `work-prod-1/tokens.env`).
 - [ ] Each credential can be revoked independently; note where to revoke it.
 

@@ -1,6 +1,6 @@
 # Golden image for the Orca fleet: one `orca-ide serve` per container.
 # Contains NO secrets, SSH keys, Tailscale, tailnet credentials or instance state.
-# Nothing is COPYed from instances/ or host paths (only image/entrypoint.sh).
+# Nothing is COPYed from the fleet dir or host paths (only image/entrypoint.sh).
 FROM debian:stable-slim
 
 ARG TARGETARCH

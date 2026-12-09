@@ -6,7 +6,7 @@ fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 out="$("$repo/scripts/update.sh" --dry-run 2>&1)"
 chk "dry run exits 0" '"$repo/scripts/update.sh" --dry-run >/dev/null 2>&1'
 order="$(grep '^==>' <<<"$out" | sed 's/==> //' | tr '\n' '|')"
-chk "steps in order" '[ "$order" = "git pull --ff-only|offline checks|refresh sidecar images|rebuild image (fresh base layers)|check image has no baked-in secrets or state|recreate containers (volumes kept)|" ]'
+chk "steps in order" '[ "$order" = "git pull --ff-only|offline checks|generate compose.yaml|refresh sidecar images|rebuild image (fresh base layers)|check image has no baked-in secrets or state|recreate containers (volumes kept)|" ]'
 chk "pulls every ts- sidecar" 'grep -q "docker compose pull ts-personal-main ts-work-dev-1 ts-work-prod-1" <<<"$out"'
 chk "never runs down" '! grep -v "^ *#" "$repo/scripts/update.sh" | grep -qE "compose down|down +(-v|--volumes)"'
 chk "--no-pull skips git pull" '! "$repo/scripts/update.sh" --dry-run --no-pull 2>&1 | grep -q "git pull"'

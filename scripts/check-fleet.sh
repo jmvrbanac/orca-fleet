@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Usage: [FLEET_SECRETS_DIR=<dir>] scripts/check-fleet.sh
-# Static checks of compose.yaml (via `docker compose config`), repo hygiene and host secrets.
+# Usage: [FLEET_DIR=<dir>] [FLEET_SECRETS_DIR=<dir>] scripts/check-fleet.sh
+# Static checks of the compose file generated from the fleet dir (FLEET_DIR, else ./fleet, else ./examples),
+# via `docker compose config`, plus repo hygiene and host secrets.
 # Never starts containers. Exits 0 when all checks pass.
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,17 +10,23 @@ FLEET_SECRETS_DIR="${FLEET_SECRETS_DIR:-${ORCA_FLEET_SECRETS:-/etc/orca-fleet}}"
 export ORCA_FLEET_SECRETS="$FLEET_SECRETS_DIR"
 # shellcheck source=preflight.sh
 . "$repo/scripts/preflight.sh"
+. "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
 fail=0
 bad() { echo "FAIL: $*" >&2; fail=1; }
 
 # 1. Preflight on host secrets
-inst=(); for d in instances/*/; do [ -d "$d" ] && inst+=("$(basename "$d")"); done
-[ "${#inst[@]}" -gt 0 ] || bad "no instances/<name>/ directories"
+inst=(); for d in "$FLEET"/instances/*/; do [ -d "$d" ] && inst+=("$(basename "$d")"); done
+[ "${#inst[@]}" -gt 0 ] || bad "no instances/<name>/ directories under $FLEET"
 [ "${#inst[@]}" -gt 0 ] && { fleet_preflight "$FLEET_SECRETS_DIR" "${inst[@]}" || fail=1; }
 
-# 2. compose.yaml must exist and validate. --no-env-resolution keeps env_file contents out of the output.
-if [ ! -f compose.yaml ]; then bad "compose.yaml does not exist"; exit 1; fi
-# COMPOSE_FILE may point at a mutated copy (tests); --project-directory keeps relative paths on the repo.
+# 2. The generated compose must validate. --no-env-resolution keeps env_file contents out of the output.
+# COMPOSE_FILE may point at a mutated copy (tests); otherwise generate from the fleet dir into a temp file.
+if [ -z "${COMPOSE_FILE:-}" ]; then
+  gen_tmp="$(mktemp)"; trap 'rm -f "$gen_tmp"' EXIT
+  "$repo/scripts/gen-compose.sh" --fleet "$FLEET" --out "$gen_tmp" || { bad "gen-compose.sh failed"; exit 1; }
+  export COMPOSE_FILE="$gen_tmp"
+fi
+# --project-directory keeps relative paths on the repo.
 cfg=$(docker compose --project-directory "$repo" config --format json --no-env-resolution 2>&1) || { bad "docker compose config failed: $cfg"; exit 1; }
 q() { jq -r "$1" <<<"$cfg"; }
 qb() { jq -e "$1" <<<"$cfg" >/dev/null 2>&1; }
@@ -27,15 +34,12 @@ qb() { jq -e "$1" <<<"$cfg" >/dev/null 2>&1; }
 # 3. Per-instance structure
 orcas=$(q '.services | keys[] | select(startswith("orca-"))')
 [ -n "$orcas" ] || bad "no orca-* services"
-for want in personal-main work-dev-1 work-prod-1; do
-  echo "$orcas" | grep -qx "orca-$want" || bad "service orca-$want missing"
-done
 images=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.image] | unique | length')
 [ "$images" = 1 ] || bad "orca-* services do not all use the same image ($images distinct)"
 for s in $orcas; do
   n=${s#orca-}
-  [ -d "instances/$n" ] || bad "$s has no instances/$n/ directory"
-  [ -f "instances/$n/CLAUDE.md" ] || bad "instances/$n/CLAUDE.md missing"
+  [ -d "$FLEET/instances/$n" ] || bad "$s has no instances/$n/ directory in $FLEET"
+  [ -f "$FLEET/instances/$n/CLAUDE.md" ] || bad "instances/$n/CLAUDE.md missing"
   qb ".services[\"ts-$n\"]" || bad "sidecar ts-$n missing"
   [ "$(q ".services[\"$s\"].network_mode")" = "service:ts-$n" ] || bad "$s network_mode is not service:ts-$n"
   [ "$(q ".services[\"$s\"].depends_on[\"ts-$n\"].condition")" = service_healthy ] || bad "$s must depend_on ts-$n with condition service_healthy"
@@ -77,20 +81,24 @@ dup=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.v
 shared=$(q '[.services | to_entries[] | select(.key|startswith("ts-")) | .value.networks | keys[]] | group_by(.) | map(select(length>1)) | length')
 [ "$shared" = 0 ] || bad "two ts-* sidecars share a network (breaks the Docker-path wall)"
 # Tier tags: read from the instance's non-secret tailscale.env, found via the compose config
-for pair in "personal-main:tag:orca-personal" "work-dev-1:tag:orca-work-dev" "work-prod-1:tag:orca-work-prod"; do
-  n=${pair%%:*}; want=${pair#*:}
+for n in "${inst[@]}"; do
   f=$(q ".services[\"ts-$n\"].env_file[]?.path | select(endswith(\"instances/$n/tailscale.env\"))")
   if [ -f "$f" ]; then
-    grep -qx -- "TS_EXTRA_ARGS=--advertise-tags=$want" "$f" || bad "ts-$n: $f lacks TS_EXTRA_ARGS=--advertise-tags=$want"
+    grep -qE -- '^TS_EXTRA_ARGS=--advertise-tags=tag:orca-[A-Za-z0-9-]+$' "$f" || bad "ts-$n: $f needs TS_EXTRA_ARGS=--advertise-tags=tag:orca-<tier>"
+    case "$n" in   # reference instance names keep their reference tiers
+      personal-main) want=tag:orca-personal ;; work-dev-1) want=tag:orca-work-dev ;; work-prod-1) want=tag:orca-work-prod ;; *) want= ;;
+    esac
+    [ -z "$want" ] || grep -qx -- "TS_EXTRA_ARGS=--advertise-tags=$want" "$f" || bad "ts-$n: $f lacks TS_EXTRA_ARGS=--advertise-tags=$want"
   else bad "ts-$n instance tag file instances/$n/tailscale.env missing"; fi
 done
 
-# 4. No secrets tracked or present under instances/
+# 4. No secrets tracked or present under the fleet's instances/
 secret_re='(\.(env|key|pem)$|(^|/)id_[^/]*$|(^|/)known_hosts$|(^|/)compose\.override\.ya?ml$|(^|/)docker-compose\.override\.ya?ml$)'
-if git ls-files | grep -vE '^instances/[^/]+/tailscale\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
-if find instances -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
+if git ls-files | grep -vE '^examples/instances/[^/]+/tailscale\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
+if git ls-files fleet compose.yaml | grep . >/dev/null; then bad "fleet/ or generated compose.yaml is tracked by git (they are git-ignored on purpose)"; fi
+if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
 # instances/<n>/tailscale.env is non-secret: only TS_EXTRA_ARGS (and comments) allowed
-for f in instances/*/tailscale.env; do
+for f in "$FLEET"/instances/*/tailscale.env; do
   [ -f "$f" ] || continue
   if grep -vE '^(#.*|TS_EXTRA_ARGS=--advertise-tags=tag:[A-Za-z0-9-]+|)$' "$f" | grep . >/dev/null; then bad "$f may only hold TS_EXTRA_ARGS=--advertise-tags=... (no secrets)"; fi
 done

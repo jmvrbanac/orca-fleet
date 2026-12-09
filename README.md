@@ -16,17 +16,18 @@ your explicit `approve` before acting on a handoff.
 ## Layout
 
 - `image/` golden image (no secrets or state baked in)
-- `compose.yaml` the fleet: a `ts-<name>` sidecar and an `orca-<name>` service per instance
-- `instances/<name>/` per-instance Claude config (`CLAUDE.md`)
-- `tailscale/policy.hujson` ACL policy with embedded tests
-- `scripts/` startup (`up.sh`) and offline checks
+- `examples/` reference config you copy: `instances/<name>/` (`CLAUDE.md`, `tailscale.env`) and `policy.hujson`
+- `fleet/` **your** config, created by `scripts/init-fleet.sh`; git-ignored, so `git pull` never conflicts with it
+- `compose.yaml` generated from `fleet/` by `scripts/gen-compose.sh`; git-ignored, do not edit
+- `scripts/` startup, update and offline checks
 
 ## Quick start
 
-1. Put host secrets in `/etc/orca-fleet`: [docs/host-secrets.md](docs/host-secrets.md)
-2. Apply the tailnet policy: [docs/acl.md](docs/acl.md)
-3. Run the offline checks: `scripts/check-all.sh`
-4. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`). On first run it builds the base image from `image/` if it is missing, which downloads Orca and the Claude CLI directly from their publishers.
+1. `scripts/init-fleet.sh`, then edit `fleet/policy.hujson` (your Tailscale login) and `fleet/instances/*`. Drop or rename instances you do not want ([docs/instances.md](docs/instances.md)).
+2. Put host secrets in `/etc/orca-fleet`: [docs/host-secrets.md](docs/host-secrets.md)
+3. Apply the tailnet policy: [docs/acl.md](docs/acl.md)
+4. Run the offline checks: `scripts/check-all.sh`
+5. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`). On first run it generates `compose.yaml` and builds the base image from `image/` if it is missing, which downloads Orca and the Claude CLI directly from their publishers.
 
 ## Docs
 
@@ -39,21 +40,24 @@ your explicit `approve` before acting on a handoff.
 
 ## Updating
 
-`scripts/update.sh` pulls the latest repo (`git pull --ff-only`), runs the offline checks, refreshes
-the sidecar images, rebuilds your image on fresh base layers, runs `check-image.sh`, and recreates
-the containers. Instance state lives in volumes and is kept. Use `--dry-run` to see the steps and
-`--no-pull` if you already updated the checkout. Never use `docker compose down -v`.
+`scripts/update.sh` pulls the latest repo (`git pull --ff-only`), runs the offline checks, regenerates
+`compose.yaml`, refreshes the sidecar images, rebuilds your image on fresh base layers, runs
+`check-image.sh`, and recreates the containers. Instance state lives in volumes and is kept. Use
+`--dry-run` to see the steps and `--no-pull` if you already updated the checkout. Never use
+`docker compose down -v`.
 
-If the pull conflicts because you edited tracked files (`tailscale/policy.hujson`,
-`instances/*/CLAUDE.md`, `compose.yaml`), commit your edits on a local branch and rebase onto upstream.
+Your config in `fleet/` is never touched by a pull. Because it started as a copy of `examples/`,
+`update.sh` also tells you when `examples/` changed upstream since you ran `init-fleet.sh` (for
+example, an improved prod instruction file), so you can merge what you want. Isolation wiring
+(networks, read-only mounts, healthchecks) is in the generator, so it updates automatically.
 Dependabot (`.github/dependabot.yml`) proposes bumps for the Tailscale image pin and the base OS image.
 The Orca and Claude CLI versions are `ARG`s in `image/Dockerfile` and are bumped by hand ([docs/upgrade.md](docs/upgrade.md)).
 
 ## Adapting it
 
-`personal-main`, `work-dev-1` and `work-prod-1` are the reference tiers. Rename or add instances by
-following [instances/README.md](instances/README.md). Before the first start, replace the
-`you@example.com` placeholder in `tailscale/policy.hujson` (`scripts/up.sh` refuses to run until you do).
+`personal-main`, `work-dev-1` and `work-prod-1` are the reference tiers in `examples/`. Rename or add
+instances in `fleet/` ([docs/instances.md](docs/instances.md)). Before the first start, replace the
+`you@example.com` placeholder in `fleet/policy.hujson` (`scripts/up.sh` refuses to run until you do).
 Secrets never live in this repo; they live on the host (see [docs/host-secrets.md](docs/host-secrets.md)).
 
 ## Known limitations

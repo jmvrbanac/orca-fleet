@@ -1,6 +1,6 @@
 .superpowers/
 *.env
-!instances/*/tailscale.env
+!examples/instances/*/tailscale.env
 *.key
 *.pem
 id_*
@@ -14,3 +14,7 @@ docker-compose.override.yml
 
 # local image customisation
 image/Dockerfile.custom
+
+# your config and generated files (see README)
+/fleet/
+/compose.yaml

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Host-secrets preflight. Source it (defines fleet_preflight) or run it directly.
-#   scripts/preflight.sh [instance ...]   (default: every directory under instances/)
+#   scripts/preflight.sh [instance ...]   (default: every directory under <fleet>/instances/)
 # Secrets root: FLEET_SECRETS_DIR, default ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}.
 # Fails with a message naming the exact missing path or loose mode.
 
@@ -47,8 +47,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   repo="$(cd "$(dirname "$0")/.." && pwd)"
   root="${FLEET_SECRETS_DIR:-${ORCA_FLEET_SECRETS:-/etc/orca-fleet}}"
   if [ $# -gt 0 ]; then names=("$@"); else
-    names=(); for d in "$repo"/instances/*/; do [ -d "$d" ] && names+=("$(basename "$d")"); done
+    . "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
+    names=(); for d in "$FLEET"/instances/*/; do [ -d "$d" ] && names+=("$(basename "$d")"); done
   fi
-  if [ "${#names[@]}" -eq 0 ]; then echo "PREFLIGHT FAIL: no instances found under $repo/instances" >&2; exit 1; fi
+  if [ "${#names[@]}" -eq 0 ]; then echo "PREFLIGHT FAIL: no instances found under $FLEET/instances" >&2; exit 1; fi
   fleet_preflight "$root" "${names[@]}"
 fi

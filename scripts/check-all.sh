@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: scripts/check-all.sh
 # Runs every offline check in order, prints one PASS/FAIL/SKIPPED line per check and a summary.
+# Checks your fleet/ if it exists, else examples/ (set FLEET_DIR to choose).
 # Exits non-zero if any check fails. Needs no tailnet, no root, no /etc/orca-fleet, no running fleet.
 # check-fleet.sh runs against a throwaway fixture secrets dir (fake values, current uid as FLEET_UID).
 # Image checks run only when docker is available and $ORCA_IMAGE (default orca-fleet/golden:latest) exists.
@@ -26,12 +27,14 @@ skipped() { echo "SKIPPED $1 ($2)"; skip=$((skip+1)); }
 run "check-acl.sh" "$repo/scripts/check-acl.sh"
 run "check-ensure-image.sh" "$repo/scripts/check-ensure-image.sh"
 run "check-update.sh" "$repo/scripts/check-update.sh"
+run "check-init-fleet.sh" "$repo/scripts/check-init-fleet.sh"
 run "check-prod-instructions.sh" "$repo/scripts/check-prod-instructions.sh"
 
 # Fixture secrets: fake values, modes 600/700, owned by the current user (so the owner
 # check passes without root; FLEET_UID is set to that uid for this run only).
 fx="$tmp/secrets"
-for d in "$repo"/instances/*/; do
+. "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
+for d in "$FLEET"/instances/*/; do
   [ -d "$d" ] || continue
   n="$(basename "$d")"
   mkdir -p "$fx/$n/ssh" && chmod 700 "$fx/$n/ssh"

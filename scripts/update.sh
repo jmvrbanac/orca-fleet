@@ -9,6 +9,7 @@
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo" || exit 1
+. "$repo/scripts/fleet-dir.sh"
 pull=1; dry=0
 for a in "$@"; do
   case "$a" in
@@ -36,13 +37,24 @@ if [ "$pull" = 1 ]; then
     echo "--- changes pulled:"; git log --oneline "$before..HEAD"
   fi
 fi
+# Your fleet/ is a copy of examples/ taken at init time: tell the user what upstream changed there since.
+if [ "$dry" = 0 ] && [ -f fleet/.init-from ]; then
+  from="$(cat fleet/.init-from)"
+  if git cat-file -e "$from^{commit}" 2>/dev/null && ! git diff --quiet "$from" HEAD -- examples/ 2>/dev/null; then
+    echo "--- examples/ changed upstream since you ran init-fleet.sh. Review and merge what you want into fleet/:"
+    git diff --stat "$from" HEAD -- examples/
+    echo "    (full diff: git diff ${from:0:7} HEAD -- examples/)"
+  fi
+fi
+if [ "$dry" = 1 ]; then resolve_fleet_dir || exit 1; else require_real_fleet || exit 1; fi
 
-step "offline checks" scripts/check-all.sh
-ts_services="$(grep -oE '^  ts-[a-z0-9-]+:' compose.yaml | tr -d ' :' | tr '\n' ' ')"
+step "offline checks" env FLEET_DIR="$FLEET" scripts/check-all.sh
+step "generate compose.yaml" scripts/gen-compose.sh --fleet "$FLEET" --out "$(if [ "$dry" = 1 ]; then echo /dev/null; else echo "$repo/compose.yaml"; fi)"
+ts_services=""; for d in "$FLEET"/instances/*/; do [ -d "$d" ] && ts_services="$ts_services ts-$(basename "$d")"; done
 # shellcheck disable=SC2086
 step "refresh sidecar images" docker compose pull $ts_services
 step "rebuild image (fresh base layers)" scripts/ensure-image.sh --rebuild
 if [ "$dry" = 1 ]; then img="<resolved image>"; else img="$(scripts/ensure-image.sh --print-image)"; fi
 step "check image has no baked-in secrets or state" scripts/check-image.sh "$img"
-step "recreate containers (volumes kept)" scripts/up.sh -d --force-recreate
+step "recreate containers (volumes kept)" env FLEET_DIR="$FLEET" scripts/up.sh -d --force-recreate
 echo "update.sh: done. Check: docker compose ps (all services healthy)."
