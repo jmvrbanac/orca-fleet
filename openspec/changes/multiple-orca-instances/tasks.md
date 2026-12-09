@@ -1,7 +1,7 @@
 ## 1. Early spikes (settle the open questions)
 
 - [ ] 1.1 Pair one IDE with two throwaway `orca serve` containers and record whether both work side by side (decides design D7)
-- [ ] 1.2 Re-check Orca docs/CLI for a native handoff-approval feature; note the result in design.md Open Questions
+- [x] 1.2 Re-check Orca docs/CLI for a native handoff-approval feature; note the result in design.md Open Questions
 
 ## 2. Golden image
 
