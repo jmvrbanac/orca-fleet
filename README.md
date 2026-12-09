@@ -26,7 +26,7 @@ your explicit `approve` before acting on a handoff.
 ## Quick start
 
 1. `scripts/init-fleet.sh`, then edit `fleet/policy.hujson` (your Tailscale login) and `fleet/instances/*`. Drop or rename instances you do not want ([docs/instances.md](docs/instances.md)).
-2. Put host secrets in `/etc/orca-fleet`: [docs/host-secrets.md](docs/host-secrets.md)
+2. `scripts/setup-secrets.sh` creates the host secrets layout in `/etc/orca-fleet` (use `--dry-run` to preview), then fill in what it lists: [docs/host-secrets.md](docs/host-secrets.md)
 3. Apply the tailnet policy: [docs/acl.md](docs/acl.md)
 4. Run the offline checks: `scripts/check-all.sh`
 5. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`). On first run it generates `compose.yaml` and builds the base image from `image/` if it is missing, which downloads Orca and the Claude CLI directly from their publishers.

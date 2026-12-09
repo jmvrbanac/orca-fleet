@@ -11,6 +11,21 @@ Secrets live on the Docker host, outside the repository. Root directory:
   tokens.env   KEY=value lines: GitHub, Linear, Slack and similar tokens
 ```
 
+## Quick setup
+
+After `scripts/init-fleet.sh` and editing your instances, run:
+
+```
+scripts/setup-secrets.sh --dry-run   # show what it would do
+scripts/setup-secrets.sh             # create the layout below for every instance in fleet/instances/
+```
+
+It creates the directories and empty `ts.env` / `tokens.env` files with the modes and owners
+described here, fixes the mode or owner of anything that already exists, and uses `sudo` only for
+the steps your user cannot do itself. It never writes secret values and never overwrites a file's
+content, so it is safe to re-run. It prints a to-do per instance (the auth key and its tag, tokens,
+ssh keys) for you to fill in; then run `scripts/preflight.sh`. The manual commands below do the same thing.
+
 Modes: directories `chmod 700`, files (including everything under `ssh/`) `chmod 600`.
 `ssh/` is mounted into the container read-only (`.ssh:ro`). The `*.env` files are not mounted:
 compose reads them (`env_file`) and passes their values in as container environment variables.
