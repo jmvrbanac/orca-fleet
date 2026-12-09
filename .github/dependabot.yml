@@ -2,16 +2,19 @@
 # scripts/check-all.sh (CI does), and update the live fleet with scripts/update.sh.
 version: 2
 updates:
-  # tailscale/tailscale image pinned in scripts/docker-compose.head.yaml, the template the generated
-  # compose.yaml starts from (stay on even-minor stable releases). Named so Dependabot recognises it.
+  # Images pinned in scripts/docker-compose.head.yaml, the template the generated compose.yaml starts
+  # from: tailscale/tailscale (stay on even-minor stable releases) and the docker:<n>-dind-rootless
+  # sidecar (tag plus digest; keep its major in step with docker:<n>-cli in image/Dockerfile).
+  # Named docker-compose.*.yaml so Dependabot recognises it.
   - package-ecosystem: docker-compose
     directory: /scripts
     schedule:
       interval: weekly
     commit-message:
       prefix: "deps"
-  # Base OS image in image/Dockerfile (a floating tag, so this mostly catches release-line changes).
-  # The Orca and Claude CLI versions are ARGs and are NOT tracked here (Dependabot cannot see them).
+  # FROM lines in image/Dockerfile: the docker:<n>-cli stage the Docker CLI and compose plugin are
+  # copied from (tag plus digest), and the base OS image (a floating tag, so this mostly catches
+  # release-line changes). The Orca and Claude CLI versions are ARGs and are NOT tracked here.
   - package-ecosystem: docker
     directory: /image
     schedule:

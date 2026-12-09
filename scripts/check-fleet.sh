@@ -81,6 +81,49 @@ dup=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.v
 # No two sidecars share a network
 shared=$(q '[.services | to_entries[] | select(.key|startswith("ts-")) | .value.networks | keys[]] | group_by(.) | map(select(length>1)) | length')
 [ "$shared" = 0 ] || bad "two ts-* sidecars share a network (breaks the Docker-path wall)"
+# Opt-in Docker sidecar (instances/<n>/docker.env), asserted on the resolved config so anchor merges count.
+dhost=tcp://127.0.0.1:2375
+for n in "${inst[@]}"; do
+  s="orca-$n"; d="dind-$n"
+  if [ ! -f "$FLEET/instances/$n/docker.env" ]; then
+    qb ".services[\"$s\"].environment | has(\"DOCKER_HOST\")" && bad "$s sets DOCKER_HOST but instances/$n has no docker.env"
+    qb ".volumes[\"$n-docker\"]" && bad "volume $n-docker exists but instances/$n has no docker.env"
+    continue
+  fi
+  qb ".services[\"$d\"]" || { bad "$d missing (instances/$n has docker.env)"; continue; }
+  [ "$(q ".services[\"$d\"].network_mode")" = "service:ts-$n" ] || bad "$d network_mode is not service:ts-$n"
+  qb ".services[\"$d\"] | has(\"ports\")" && bad "$d has ports: (would bypass sidecar)"
+  qb ".services[\"$d\"] | has(\"networks\")" && bad "$d has networks: (would bypass sidecar)"
+  [ "$(q ".services[\"$d\"].depends_on[\"ts-$n\"].condition")" = service_healthy ] || bad "$d must depend_on ts-$n with condition service_healthy"
+  [ "$(q ".services[\"$s\"].depends_on[\"$d\"].condition")" = service_healthy ] || bad "$s must depend_on $d with condition service_healthy"
+  qb ".services[\"$d\"].security_opt | index(\"apparmor=orca-fleet-dind\") != null" || bad "$d must set security_opt apparmor=orca-fleet-dind"
+  qb ".services[\"$d\"].volumes | map(select(.type==\"volume\" and .source==\"$n-docker\")) | length==1" || bad "$d does not mount own volume $n-docker"
+  # Loopback only: the image's entrypoint adds an all-interfaces :2375 listener unless the command starts with dockerd.
+  [ "$(q ".services[\"$d\"].command[0]")" = dockerd ] || bad "$d command must start with dockerd"
+  [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"-H\" or \$c[.]==\"--host\") | \$c[.+1]] | join(\" \")")" = "$dhost" ] \
+    || bad "$d dockerd -H must be $dhost (only)"
+  [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"--ip\") | \$c[.+1]] | join(\" \")")" = 127.0.0.1 ] \
+    || bad "$d dockerd must set --ip 127.0.0.1"
+  qb ".services[\"$d\"].command | map(select(startswith(\"-H=\") or startswith(\"--host=\") or startswith(\"--ip=\") or contains(\"0.0.0.0\"))) | length==0" \
+    || bad "$d dockerd has a --host=/--ip= form or 0.0.0.0 (use -H $dhost --ip 127.0.0.1)"
+  [ "$(q ".services[\"$s\"].environment.DOCKER_HOST")" = "$dhost" ] || bad "$s must set DOCKER_HOST=$dhost"
+  # Resource ceiling: 0 or unset means unlimited
+  qb ".services[\"$d\"].mem_limit | (. != null and (tostring | tonumber) > 0)" || bad "$d must set a non-zero mem_limit"
+  qb ".services[\"$d\"].cpus | (. != null and (tostring | tonumber) > 0)" || bad "$d must set non-zero cpus"
+  # The docker volume is this sidecar's alone
+  others=$(q "[.services | to_entries[] | select(.key != \"$d\") | select([.value.volumes[]? | .source] | index(\"$n-docker\") != null) | .key] | join(\" \")")
+  [ -z "$others" ] || bad "volume $n-docker is mounted by a service other than $d: $others"
+done
+# Every dind-* belongs to an instance that opted in
+for d in $(q '.services | keys[] | select(startswith("dind-"))'); do
+  [ -f "$FLEET/instances/${d#dind-}/docker.env" ] || bad "$d exists but instances/${d#dind-} has no docker.env"
+done
+# Every service: no host Docker socket, privileged only on dind-*, every orca-* drops all capabilities
+for k in $(q '.services | keys[]'); do
+  qb ".services[\"$k\"].volumes[]? | select(.type==\"bind\") | .source | select(contains(\"docker.sock\"))" && bad "$k bind-mounts docker.sock"
+  case "$k" in dind-*) ;; *) qb ".services[\"$k\"].privileged == true" && bad "$k is privileged (only dind-* may be)" ;; esac
+  case "$k" in orca-*) qb ".services[\"$k\"].cap_drop | index(\"ALL\") != null" || bad "$k must cap_drop ALL" ;; esac
+done
 # Tier tags: read from the instance's non-secret tailscale.env, found via the compose config
 for n in "${inst[@]}"; do
   f=$(q ".services[\"ts-$n\"].env_file[]?.path | select(endswith(\"instances/$n/tailscale.env\"))")
@@ -95,9 +138,14 @@ done
 
 # 4. No secrets tracked or present under the fleet's instances/
 secret_re='(\.(env|key|pem)$|(^|/)id_[^/]*$|(^|/)known_hosts$|(^|/)compose\.override\.ya?ml$|(^|/)docker-compose\.override\.ya?ml$)'
-if git ls-files | grep -vE '^examples/instances/[^/]+/tailscale\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
+if git ls-files | grep -vE '^examples/instances/[^/]+/(tailscale|docker)\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
 if git ls-files fleet compose.yaml | grep . >/dev/null; then bad "fleet/ or generated compose.yaml is tracked by git (they are git-ignored on purpose)"; fi
-if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
+if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
+# instances/<n>/docker.env is non-secret: only the sidecar limits (and comments) allowed
+for f in "$FLEET"/instances/*/docker.env; do
+  [ -f "$f" ] || continue
+  if grep -vE '^([[:space:]]*(#.*)?|DIND_(MEM_LIMIT|CPUS)=[0-9.kmg]*)$' "$f" | grep . >/dev/null; then bad "$f may only hold DIND_MEM_LIMIT= and DIND_CPUS= (no secrets)"; fi
+done
 # instances/<n>/tailscale.env is non-secret: only TS_EXTRA_ARGS (and comments) allowed
 for f in "$FLEET"/instances/*/tailscale.env; do
   [ -f "$f" ] || continue
