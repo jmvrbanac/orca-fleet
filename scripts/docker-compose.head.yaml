@@ -33,5 +33,25 @@ x-tailscale: &tailscale
     timeout: 5s
     retries: 12
     start_period: 20s
+# BEGIN dind (gen-compose.sh keeps this block only when some instance has docker.env)
+
+# Opt-in nested Docker: dind-<name> shares ts-<name>'s netns. Privileged, but confined by the host
+# AppArmor profile orca-fleet-dind (scripts/setup-apparmor.sh); the only privileged service.
+x-dind: &dind
+  image: docker:29-dind-rootless@sha256:d12e914c6dbd549c4aa73d88ea64636cedce7e5b1320d89021f73a1a10774745   # pinned; bump deliberately
+  restart: unless-stopped
+  privileged: true
+  security_opt: ["apparmor=orca-fleet-dind"]
+  # Must start with the word `dockerd`: an empty command or one starting with `-` makes the image's
+  # entrypoint add a TCP listener and a rootlesskit port forward for :2375 on ALL interfaces, which
+  # would put the daemon on the tailnet. API and default publish address stay on loopback.
+  command: ["dockerd", "-H", "tcp://127.0.0.1:2375", "--ip", "127.0.0.1"]
+  healthcheck:
+    test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 30s
+# END dind
 
 services:

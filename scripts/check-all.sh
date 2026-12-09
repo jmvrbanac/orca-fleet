@@ -30,6 +30,7 @@ run "check-update.sh" "$repo/scripts/check-update.sh"
 run "check-init-fleet.sh" "$repo/scripts/check-init-fleet.sh"
 run "check-setup-secrets.sh" "$repo/scripts/check-setup-secrets.sh"
 run "check-setup-apparmor.sh" "$repo/scripts/check-setup-apparmor.sh"
+run "check-gen-docker.sh" "$repo/scripts/check-gen-docker.sh"
 run "check-prod-instructions.sh" "$repo/scripts/check-prod-instructions.sh"
 
 # Fixture secrets: fake values, modes 600/700, owned by the current user (so the owner

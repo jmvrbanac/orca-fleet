@@ -26,8 +26,31 @@ for n in "${names[@]}"; do
     || { echo "gen-compose: instances/$n needs CLAUDE.md and tailscale.env" >&2; exit 1; }
 done
 
+# Opt-in Docker sidecar: instances/<name>/docker.env (may be empty). Strict parser: KEY=value lines,
+# blank lines and # comments only; allowed keys only; never sourced or evaluated.
+declare -A dmem=() dcpus=(); any_docker=0
+for n in "${names[@]}"; do
+  df="$fleet/instances/$n/docker.env"
+  [ -f "$df" ] || continue
+  any_docker=1; dmem[$n]=4g; dcpus[$n]=2; ln=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    ln=$((ln+1))
+    [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] \
+      || { echo "gen-compose: $df line $ln: expected KEY=value" >&2; exit 1; }
+    k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
+    case "$k" in
+      DIND_MEM_LIMIT) [[ "$v" =~ ^[0-9]+[kmg]?$ ]] || { echo "gen-compose: $df: bad DIND_MEM_LIMIT '$v' (want e.g. 4g, 512m)" >&2; exit 1; }; dmem[$n]="$v" ;;
+      DIND_CPUS) [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "gen-compose: $df: bad DIND_CPUS '$v' (want e.g. 2, 1.5)" >&2; exit 1; }; dcpus[$n]="$v" ;;
+      *) echo "gen-compose: $df: unknown key $k (allowed: DIND_MEM_LIMIT, DIND_CPUS)" >&2; exit 1 ;;
+    esac
+  done <"$df"
+done
+
 tmp="$(mktemp)" || exit 1; trap 'rm -f "$tmp"' EXIT
-cat "$repo/scripts/docker-compose.head.yaml" >"$tmp"
+# The x-dind anchor is kept only when some instance has docker.env (output is unchanged otherwise).
+if [ "$any_docker" = 1 ]; then sed '/^# \(BEGIN\|END\) dind/d' "$repo/scripts/docker-compose.head.yaml" >"$tmp"
+else sed '/^# BEGIN dind/,/^# END dind/d' "$repo/scripts/docker-compose.head.yaml" >"$tmp"; fi
 for n in "${names[@]}"; do
   tag="$(sed -n 's/.*--advertise-tags=\(tag:[A-Za-z0-9_-]*\).*/\1/p' "$fleet/instances/$n/tailscale.env" | head -n1)"
   cat >>"$tmp" <<EOT
@@ -56,10 +79,21 @@ for n in "${names[@]}"; do
     depends_on:
       ts-$n:
         condition: service_healthy
+EOT
+  [ -n "${dmem[$n]:-}" ] && cat >>"$tmp" <<EOT
+      dind-$n:
+        condition: service_healthy
+EOT
+  cat >>"$tmp" <<EOT
     env_file: \${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/$n/tokens.env
     environment:
       ORCA_PAIRING_ADDRESS: ts-$n   # MagicDNS name of the sidecar (per-instance, not in the image)
       ORCA_PORT: "6768"
+EOT
+  [ -n "${dmem[$n]:-}" ] && cat >>"$tmp" <<EOT
+      DOCKER_HOST: tcp://127.0.0.1:2375
+EOT
+  cat >>"$tmp" <<EOT
     volumes:
       - $n-claude:/home/orca
       - $n-worktrees:/home/orca/worktrees
@@ -67,7 +101,23 @@ for n in "${names[@]}"; do
       - $ref/instances/$n/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro
 
 EOT
+  [ -n "${dmem[$n]:-}" ] || continue
+  case "$tag" in *prod*) echo "gen-compose: WARNING: instance $n (${tag}) is a prod instance with Docker enabled (docker.env); dind-$n is a privileged sidecar" >&2 ;; esac
+  cat >>"$tmp" <<EOT
+  dind-$n:
+    <<: *dind
+    network_mode: service:ts-$n
+    depends_on:
+      ts-$n:
+        condition: service_healthy
+    mem_limit: ${dmem[$n]}
+    cpus: "${dcpus[$n]}"
+    volumes:
+      - $n-docker:/home/rootless/.local/share/docker
+
+EOT
 done
 { echo "networks:"; for n in "${names[@]}"; do echo "  $n:"; done
-  echo; echo "volumes:"; for n in "${names[@]}"; do printf '  %s-ts:\n  %s-claude:\n  %s-worktrees:\n' "$n" "$n" "$n"; done; } >>"$tmp"
+  echo; echo "volumes:"; for n in "${names[@]}"; do printf '  %s-ts:\n  %s-claude:\n  %s-worktrees:\n' "$n" "$n" "$n"
+    [ -z "${dmem[$n]:-}" ] || printf '  %s-docker:\n' "$n"; done; } >>"$tmp"
 cat "$tmp" >"$out"
