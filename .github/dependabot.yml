@@ -1,0 +1,26 @@
+# Dependabot proposes PRs for the pins we keep in the repo. Review each one, run
+# scripts/check-all.sh (CI does), and update the live fleet with scripts/update.sh.
+version: 2
+updates:
+  # tailscale/tailscale image pinned in compose.yaml (stay on even-minor stable releases).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+  # Base OS image in image/Dockerfile (a floating tag, so this mostly catches release-line changes).
+  # The Orca and Claude CLI versions are ARGs and are NOT tracked here (Dependabot cannot see them).
+  - package-ecosystem: docker
+    directory: /image
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "deps"
+  # Actions used by .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"

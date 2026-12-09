@@ -2,7 +2,7 @@
 
 The fleet runs from the single image `orca-fleet/golden:latest`. To upgrade Orca or the
 Claude CLI, bump `ORCA_VERSION` / `CLAUDE_VERSION` in `image/Dockerfile` (the Orca tarball is
-verified against the release sha256 file at build time), then:
+verified against the release sha256 file at build time), then run `scripts/update.sh --no-pull` (or the steps by hand):
 
 ```bash
 scripts/ensure-image.sh --rebuild                    # rebuilds the base (and your custom image, if any)

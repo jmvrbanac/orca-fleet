@@ -14,13 +14,13 @@ exit 0
 EOT
 chmod +x "$tmp/bin/docker"
 export PATH="$tmp/bin:$PATH" FAKE_LOG="$tmp/log" FAKE_HAVE="$tmp/have"
-run() { : >"$FAKE_LOG"; env -u ORCA_IMAGE "$@" bash "$tmp/repo/scripts/ensure-image.sh" "${ARGS[@]}" 2>"$tmp/err"; echo $? >"$tmp/rc"; }
+run() { : >"$FAKE_LOG"; env -u ORCA_IMAGE "$@" bash "$tmp/repo/scripts/ensure-image.sh" "${ARGS[@]}" >/dev/null 2>"$tmp/err"; echo $? >"$tmp/rc"; }
 fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 ARGS=(); : >"$FAKE_HAVE"
 run; chk "builds base when missing" 'grep -q "^build -t orca-fleet/golden:latest" "$FAKE_LOG"'
 echo orca-fleet/golden:latest >"$FAKE_HAVE"
 run; chk "no build when base present" '! grep -q "^build" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
-ARGS=(--rebuild); run; chk "--rebuild rebuilds base" 'grep -q "^build -t orca-fleet/golden:latest" "$FAKE_LOG"'
+ARGS=(--rebuild); run; chk "--rebuild rebuilds base with --pull" 'grep -q "^build --pull -t orca-fleet/golden:latest" "$FAKE_LOG"'
 ARGS=(); run ORCA_IMAGE=mine:1; chk "custom without Dockerfile.custom fails with a hint" '[ "$(cat $tmp/rc)" = 1 ] && grep -q "Dockerfile.custom" "$tmp/err"'
 touch "$tmp/repo/image/Dockerfile.custom"
 run ORCA_IMAGE=mine:1; chk "custom built FROM base" 'grep -q "BASE=orca-fleet/golden:latest -t mine:1" "$FAKE_LOG"'
@@ -28,4 +28,5 @@ echo mine:1 >>"$FAKE_HAVE"
 run ORCA_IMAGE=mine:1; chk "custom present: no build" '! grep -q "^build" "$FAKE_LOG"'
 echo "ORCA_IMAGE=mine:2" >"$tmp/repo/.env"
 run; chk ".env ORCA_IMAGE is honoured" 'grep -q -- "-t mine:2" "$FAKE_LOG"'
+ARGS=(--print-image); run ORCA_IMAGE=x:1; chk "--print-image prints and builds nothing" '[ "$(cat $tmp/err)" = "" ] && ! grep -q "^build" "$FAKE_LOG"'
 [ $fail = 0 ] && echo "check-ensure-image: OK"; exit $fail

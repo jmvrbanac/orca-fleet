@@ -37,6 +37,18 @@ your explicit `approve` before acting on a handoff.
 - [docs/prod-approval-test.md](docs/prod-approval-test.md) manual test script for it
 - [docs/acceptance.md](docs/acceptance.md) user-run acceptance runbook and static checks
 
+## Updating
+
+`scripts/update.sh` pulls the latest repo (`git pull --ff-only`), runs the offline checks, refreshes
+the sidecar images, rebuilds your image on fresh base layers, runs `check-image.sh`, and recreates
+the containers. Instance state lives in volumes and is kept. Use `--dry-run` to see the steps and
+`--no-pull` if you already updated the checkout. Never use `docker compose down -v`.
+
+If the pull conflicts because you edited tracked files (`tailscale/policy.hujson`,
+`instances/*/CLAUDE.md`, `compose.yaml`), commit your edits on a local branch and rebase onto upstream.
+Dependabot (`.github/dependabot.yml`) proposes bumps for the Tailscale image pin and the base OS image.
+The Orca and Claude CLI versions are `ARG`s in `image/Dockerfile` and are bumped by hand ([docs/upgrade.md](docs/upgrade.md)).
+
 ## Adapting it
 
 `personal-main`, `work-dev-1` and `work-prod-1` are the reference tiers. Rename or add instances by
