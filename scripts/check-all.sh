@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Usage: scripts/check-all.sh
+# Runs every offline check in order, prints one PASS/FAIL/SKIPPED line per check and a summary.
+# Exits non-zero if any check fails. Needs no tailnet, no root, no /etc/orca-fleet, no running fleet.
+# check-fleet.sh runs against a throwaway fixture secrets dir (fake values, current uid as FLEET_UID).
+# Image checks run only when docker is available and $ORCA_IMAGE (default orca-fleet/golden:latest) exists.
+set -u
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo" || exit 1
+img="${ORCA_IMAGE:-orca-fleet/golden:latest}"
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
+
+pass=0; fail=0; skip=0
+run() { # run <label> <cmd...>
+  local label="$1"; shift
+  if "$@" >"$tmp/out" 2>&1; then
+    echo "PASS    $label"; pass=$((pass+1))
+  else
+    echo "FAIL    $label"; sed 's/^/        | /' "$tmp/out"; fail=$((fail+1))
+  fi
+}
+skipped() { echo "SKIPPED $1 ($2)"; skip=$((skip+1)); }
+
+run "check-acl.sh" "$repo/scripts/check-acl.sh"
+run "check-prod-instructions.sh" "$repo/scripts/check-prod-instructions.sh"
+
+# Fixture secrets: fake values, modes 600/700, owned by the current user (so the owner
+# check passes without root; FLEET_UID is set to that uid for this run only).
+fx="$tmp/secrets"
+for d in "$repo"/instances/*/; do
+  [ -d "$d" ] || continue
+  n="$(basename "$d")"
+  mkdir -p "$fx/$n/ssh" && chmod 700 "$fx/$n/ssh"
+  echo "TS_AUTHKEY=tskey-fake-not-real" >"$fx/$n/ts.env"
+  echo "EXAMPLE_TOKEN=fake" >"$fx/$n/tokens.env"
+  echo "fake key" >"$fx/$n/ssh/id_fake"
+  chmod 600 "$fx/$n/ts.env" "$fx/$n/tokens.env" "$fx/$n/ssh/id_fake"
+done
+if ! command -v docker >/dev/null 2>&1; then
+  skipped "check-fleet.sh" "docker not installed"
+elif ! command -v jq >/dev/null 2>&1; then
+  skipped "check-fleet.sh" "jq not installed"
+else
+  run "check-fleet.sh (fixture secrets)" env FLEET_UID="$(id -u)" FLEET_SECRETS_DIR="$fx" "$repo/scripts/check-fleet.sh"
+fi
+
+if ! command -v docker >/dev/null 2>&1; then
+  skipped "check-image.sh" "docker not installed"
+  skipped "check-volumes.sh" "docker not installed"
+elif ! docker image inspect "$img" >/dev/null 2>&1; then
+  skipped "check-image.sh" "image $img not built; build it from image/ first"
+  skipped "check-volumes.sh" "image $img not built"
+else
+  run "check-image.sh" "$repo/scripts/check-image.sh" "$img"
+  run "check-volumes.sh" "$repo/scripts/check-volumes.sh" "$img"
+fi
+
+echo "---"
+echo "Summary: $pass passed, $fail failed, $skip skipped"
+[ "$fail" -eq 0 ] || { echo "RESULT: FAIL"; exit 1; }
+echo "RESULT: OK"

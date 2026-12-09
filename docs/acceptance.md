@@ -1,0 +1,95 @@
+# Acceptance runbook
+
+User-run. These four checks need a real Tailscale auth key per instance, root-owned
+`/etc/orca-fleet` files, your Orca IDE and live bots, so the implementer did not run them.
+Every results table below is empty on purpose: nothing has been recorded as run.
+
+Prerequisites: secrets in place per [host-secrets.md](host-secrets.md), ACL applied per
+[acl.md](acl.md), the golden image built (`image/`), and the offline checks green
+(`scripts/check-all.sh`, see "Static checks").
+
+Start the fleet from a clean checkout: `scripts/up.sh -d`. Never use `docker compose down -v`.
+
+## 6.1 Two instances from one image, each on the tailnet under its own tag
+
+Steps:
+
+1. `docker compose ps` (expect three `ts-*` and three `orca-*` services, all healthy).
+2. `docker compose images` (expect every `orca-*` service to show the same image ID, `orca-fleet/golden:latest`).
+3. `tailscale status` on your device, and the admin console Machines page.
+
+Expected: `ts-personal-main` and `ts-work-dev-1` (and `ts-work-prod-1`) are listed, each with
+exactly its own tag (`tag:orca-personal`, `tag:orca-work-dev`, `tag:orca-work-prod`).
+Related user-run steps: [host-secrets.md, User-run verification](host-secrets.md#user-run-verification-needs-a-real-tailscale-key-not-run-in-ci-or-by-the-implementer) steps 1 and 4.
+
+| Date | Who | Result | Notes |
+|------|-----|--------|-------|
+| | | | |
+
+## 6.2 The IDE pairs with both, each session uses that instance's own keys and config
+
+Steps:
+
+1. Get each pairing link: `docker compose logs orca-personal-main` and `docker compose logs orca-work-dev-1`.
+2. In the Orca IDE, Settings, Remote Orca Servers: pair with both (steps in
+   [host-secrets.md, User-run verification](host-secrets.md#user-run-verification-needs-a-real-tailscale-key-not-run-in-ci-or-by-the-implementer) step 5).
+3. In a terminal of each session run `ssh-add -l` (or `ls -la ~/.ssh`), `ls ~/.claude` and `cat ~/.claude/CLAUDE.md`.
+4. Compare with the host files under `/etc/orca-fleet/<name>/ssh` and `instances/<name>/CLAUDE.md`.
+
+Expected: the personal session shows only the personal keys and personal `CLAUDE.md`; the work
+session shows only the work-dev keys and its own `CLAUDE.md`. No key or config from the other instance.
+
+| Date | Who | Result | Notes |
+|------|-----|--------|-------|
+| | | | |
+
+## 6.3 ACL checks
+
+Follow [acl.md, User-run verification](acl.md#user-run-verification), in particular steps 5 and 6.
+Direct commands from the host:
+
+```
+docker compose exec ts-work-dev-1 tailscale ping ts-personal-main   # work -> personal: must fail
+docker compose exec ts-personal-main tailscale ping ts-work-dev-1   # personal -> work: must fail
+docker compose exec ts-work-dev-1 tailscale ping ts-work-prod-1     # dev -> prod: must succeed
+```
+
+Expected: the first two give no pong (timeout / no route); the third gets a pong.
+Also confirm the admin console accepted the policy with all `tests` passing (acl.md steps 3 and 4).
+
+| Date | Who | Result | Notes |
+|------|-----|--------|-------|
+| | | | |
+
+## 6.4 A handoff to the prod bot stops and waits for `approve`
+
+Run cases (a) and (d) from [prod-approval-test.md](prod-approval-test.md) (the full set a to i
+is recommended; record those in that file's own results table).
+
+Expected: on handoff the prod bot posts a three-line summary and takes no tool action; it acts on
+the whole handoff only after you type exactly `approve` after the latest summary.
+
+| Date | Who | Result | Notes |
+|------|-----|--------|-------|
+| | | | |
+
+## Static checks (verified offline in this change)
+
+Run everything with one command:
+
+```
+scripts/check-all.sh
+```
+
+It prints one `PASS`, `FAIL` or `SKIPPED (reason)` line per check, then a summary, and exits non-zero on any failure.
+
+| Check | What it verifies |
+|-------|------------------|
+| `scripts/check-acl.sh` | Embedded policy `tests` block evaluates as expected; all referenced tags and groups are defined |
+| `scripts/check-prod-instructions.sh` | `instances/work-prod-1/CLAUDE.md` states the approval rules and has no auto-accept wording |
+| `scripts/check-fleet.sh` | `compose.yaml` structure (shared image, sidecar network mode, health gating, no ports/host network), repo hygiene, secrets preflight; run here against a temporary fixture secrets dir with fake values |
+| `scripts/check-image.sh` | Golden image has no secrets or state baked in and its CLIs run (needs docker and the image) |
+| `scripts/check-volumes.sh` | State in a named volume survives container recreation (needs docker and the image) |
+
+The image checks print `SKIPPED (reason)` when docker or the image is missing. These checks do
+not prove live behavior: the tables above are the only evidence for 6.1 to 6.4.
