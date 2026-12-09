@@ -21,7 +21,7 @@
 ## 4. Tailnet isolation
 
 - [ ] 4.1 Wire each Orca container to its sidecar with `network_mode: service:ts-<name>` and a tagged auth key from the host secrets
-- [ ] 4.2 Write the Tailscale ACL policy file: personal, work-dev and work-prod tags; deny work<->personal; allow work-dev to work-prod; allow the user's devices to all
+- [x] 4.2 Write the Tailscale ACL policy file: personal, work-dev and work-prod tags; deny work<->personal; allow work-dev to work-prod; allow the user's devices to all
 - [ ] 4.3 Apply the policy and verify each node appears under its own tag
 
 ## 5. Prod handoff approval

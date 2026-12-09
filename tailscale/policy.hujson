@@ -1,0 +1,44 @@
+// Orca fleet tailnet policy (HuJSON). Apply at https://login.tailscale.com/admin/acls/file
+// See docs/acl.md. The `tests` block is evaluated by Tailscale on every apply; a failing
+// test rejects the whole policy.
+{
+	"groups": {
+		// REPLACE you@example.com with your own Tailscale login (the owner of your devices).
+		"group:orca-admins": ["you@example.com"],
+	},
+
+	// The admins own all three tier tags, so they can mint auth keys carrying them.
+	"tagOwners": {
+		"tag:orca-personal":  ["group:orca-admins"],
+		"tag:orca-work-dev":  ["group:orca-admins"],
+		"tag:orca-work-prod": ["group:orca-admins"],
+	},
+
+	"acls": [
+		// Admin devices reach every Orca node on every port.
+		{"action": "accept", "src": ["group:orca-admins"], "dst": ["tag:orca-personal:*", "tag:orca-work-dev:*", "tag:orca-work-prod:*"]},
+		// Dev hands off to prod, on the Orca port only (ORCA_PORT=6768).
+		{"action": "accept", "src": ["tag:orca-work-dev"], "dst": ["tag:orca-work-prod:6768"]},
+		// Nothing else between tagged nodes (default deny).
+	],
+
+	"tests": [
+		{
+			"src": "group:orca-admins",
+			"accept": ["tag:orca-personal:6768", "tag:orca-work-dev:6768", "tag:orca-work-prod:6768"],
+		},
+		{
+			"src": "tag:orca-work-dev",
+			"accept": ["tag:orca-work-prod:6768"],
+			"deny": ["tag:orca-work-prod:22", "tag:orca-personal:6768"],
+		},
+		{
+			"src": "tag:orca-work-prod",
+			"deny": ["tag:orca-personal:6768", "tag:orca-work-dev:6768"],
+		},
+		{
+			"src": "tag:orca-personal",
+			"deny": ["tag:orca-work-dev:6768", "tag:orca-work-prod:6768"],
+		},
+	],
+}
