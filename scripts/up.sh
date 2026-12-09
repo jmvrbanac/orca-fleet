@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Documented entry point for starting the fleet: refuses to run `docker compose up`
+# unless the host-secrets preflight passes. Extra args go to `docker compose up`.
+#   scripts/up.sh [-d] [service ...]
+set -u
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+export ORCA_FLEET_SECRETS="${FLEET_SECRETS_DIR:-${ORCA_FLEET_SECRETS:-/etc/orca-fleet}}"
+"$repo/scripts/preflight.sh" || { echo "up.sh: refusing to start; fix host secrets (see docs/host-secrets.md)" >&2; exit 1; }
+cd "$repo" && exec docker compose up "$@"
