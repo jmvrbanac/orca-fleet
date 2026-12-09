@@ -11,7 +11,7 @@
 # host secrets, and copy one ts-/orca- pair plus its network and three volumes (change the name).
 
 x-orca: &orca
-  image: orca-fleet/golden:latest
+  image: ${ORCA_IMAGE:-orca-fleet/golden:latest}   # base by default; see docs/upgrade.md for a custom image
   user: "1000:1000"
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]

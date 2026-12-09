@@ -26,7 +26,7 @@ your explicit `approve` before acting on a handoff.
 1. Put host secrets in `/etc/orca-fleet`: [docs/host-secrets.md](docs/host-secrets.md)
 2. Apply the tailnet policy: [docs/acl.md](docs/acl.md)
 3. Run the offline checks: `scripts/check-all.sh`
-4. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`)
+4. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`). On first run it builds the base image from `image/` if it is missing, which downloads Orca and the Claude CLI directly from their publishers.
 
 ## Docs
 

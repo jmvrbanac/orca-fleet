@@ -11,3 +11,6 @@ compose.override.yaml
 compose.override.yml
 docker-compose.override.yaml
 docker-compose.override.yml
+
+# local image customisation
+image/Dockerfile.custom

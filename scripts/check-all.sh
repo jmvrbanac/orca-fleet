@@ -24,6 +24,7 @@ run() { # run <label> <cmd...>
 skipped() { echo "SKIPPED $1 ($2)"; skip=$((skip+1)); }
 
 run "check-acl.sh" "$repo/scripts/check-acl.sh"
+run "check-ensure-image.sh" "$repo/scripts/check-ensure-image.sh"
 run "check-prod-instructions.sh" "$repo/scripts/check-prod-instructions.sh"
 
 # Fixture secrets: fake values, modes 600/700, owned by the current user (so the owner

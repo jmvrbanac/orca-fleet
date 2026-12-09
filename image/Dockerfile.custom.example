@@ -1,0 +1,10 @@
+# Optional: your own image built on top of the base. Copy to image/Dockerfile.custom (git-ignored),
+# add what your instances need, and set ORCA_IMAGE=<tag> in .env. scripts/ensure-image.sh builds it.
+# Keep it free of secrets and per-instance state: scripts/check-image.sh must still pass.
+ARG BASE=orca-fleet/golden:latest
+FROM ${BASE}
+USER root
+# Example: extra tools.
+# RUN apt-get update && apt-get install -y --no-install-recommends ripgrep \
+#  && rm -rf /var/lib/apt/lists/*
+USER orca

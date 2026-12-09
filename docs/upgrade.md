@@ -5,7 +5,7 @@ Claude CLI, bump `ORCA_VERSION` / `CLAUDE_VERSION` in `image/Dockerfile` (the Or
 verified against the release sha256 file at build time), then:
 
 ```bash
-docker build -t orca-fleet/golden:latest image/      # or: docker pull <registry>/orca-fleet/golden:latest
+scripts/ensure-image.sh --rebuild                    # rebuilds the base (and your custom image, if any)
 scripts/check-image.sh orca-fleet/golden:latest      # must print PASS
 docker compose up -d --force-recreate
 ```
@@ -39,3 +39,12 @@ and cleans up after itself).
 - `ORCA_PAIRING_ADDRESS` (required): address clients use to reach the instance; the
   entrypoint exits with an error if it is unset.
 - `ORCA_PORT` (default `6768`): port `orca-ide serve` listens on inside the container.
+
+## Base image and custom image
+
+The default image is the base, `orca-fleet/golden:latest`, built from `image/Dockerfile`;
+`scripts/up.sh` builds it when missing. To add your own tools, copy `image/Dockerfile.custom.example`
+to `image/Dockerfile.custom` (git-ignored), edit it, and put `ORCA_IMAGE=my-fleet:latest` in a
+git-ignored `.env`. `scripts/ensure-image.sh` then builds it `FROM` the base, and compose runs it
+for every instance. `--rebuild` rebuilds both, so a custom image follows a new base. Keep it free of
+secrets and per-instance state; run `scripts/check-image.sh my-fleet:latest` after building.
