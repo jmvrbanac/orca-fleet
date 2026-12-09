@@ -113,7 +113,7 @@ da716bb docs: untick 3.3 (Claude config contents not yet provided per instance)
 ## 6. Promote candidates → long-term learning
 
 - [ ] 🔴 **For isolation requirements, list every network path and test each one, not just the layer the spec names.**
-  → **Promote to** project CLAUDE.md (`orca-cluster/CLAUDE.md`, a short "Isolation" note) and the plan template's Review Focus
+  → **Promote to** project CLAUDE.md (`orca-fleet/CLAUDE.md`, a short "Isolation" note) and the plan template's Review Focus
   > **Why**: the tailnet ACL tests passed while the shared Docker bridge bypassed the wall; only the final whole-branch review found it (`c946639`).
   > **How to apply**: when writing a plan or reviewing any change with a "A must not reach B" requirement, enumerate the paths (tailnet, container networks, shared volumes, host mounts) and assign a check to each.
 

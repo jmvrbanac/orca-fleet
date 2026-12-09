@@ -1,4 +1,6 @@
-# orca-cluster
+# orca-fleet
+
+Unofficial fleet manager for [Orca](https://onorca.dev): isolated `orca serve` instances in Docker, each behind its own Tailscale sidecar.
 
 > **Unofficial, use at your own risk.** This project is not affiliated with or endorsed by Orca
 > (onorca.dev), Anthropic or Tailscale. It downloads their software at build time, under their own
