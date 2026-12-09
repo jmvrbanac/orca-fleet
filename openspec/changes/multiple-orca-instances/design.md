@@ -70,6 +70,7 @@ Greenfield, so there is nothing to migrate. Order: build the golden image; bring
 
 ## Open Questions
 
-- Can one Orca IDE hold many paired servers at once? Owner: spike with two test containers. If not, see D7.
-- Does Orca have a native handoff-approval feature? Owner: quick check; if so it could replace D6.
+- Can one Orca IDE hold many paired servers at once? Unverified, needs the user's IDE; steps in docs/spike-notes.md. Docs imply multiple saved servers work. If not, see D7.
+- Does Orca have a native handoff-approval feature? Answered: no. CLI and docs show no human handoff approval (only worker permission prompts and coordinator-owned decision gates), so D6 stands.
+- Install and port for `orca serve`? Answered: server-only tarball `orca-server-linux-<x64|arm64>.tar.gz` from the stablyai/orca GitHub releases, extracted to `/opt/orca-server`; run `orca-ide serve --bind 0.0.0.0 --pairing-address <addr>`; default port 6768 (`--port` fixes it). Details in docs/spike-notes.md.
 - Exact Tailscale tag names and how the user's own devices are tagged or grouped in the ACL.
