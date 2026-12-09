@@ -85,6 +85,7 @@ ntests=$(jq '(.tests // []) | length' <<<"$json")
 pass=0; total=0
 for ((t=0;t<ntests;t++)); do
   src=$(jq -r ".tests[$t].src" <<<"$json")
+  jq -e ".tests[$t] | ((.accept // []) + (.deny // [])) | length > 0" <<<"$json" >/dev/null || bad "tests entry $t ($src) has neither accept nor deny"
   while IFS= read -r d; do
     [ -n "$d" ] || continue; total=$((total+1))
     if allowed "$src" "$d"; then pass=$((pass+1)); else bad "expected accept: $src -> $d"; fi

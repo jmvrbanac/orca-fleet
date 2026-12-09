@@ -4,6 +4,7 @@
 {
 	"groups": {
 		// REPLACE you@example.com with your own Tailscale login (the owner of your devices).
+		// Keep it in step with the "src" email of the admin test below.
 		"group:orca-admins": ["you@example.com"],
 	},
 
@@ -24,13 +25,13 @@
 
 	"tests": [
 		{
-			"src": "group:orca-admins",
+			"src": "you@example.com", // REPLACE: same login as group:orca-admins above
 			"accept": ["tag:orca-personal:6768", "tag:orca-work-dev:6768", "tag:orca-work-prod:6768"],
 		},
 		{
 			"src": "tag:orca-work-dev",
 			"accept": ["tag:orca-work-prod:6768"],
-			"deny": ["tag:orca-work-prod:22", "tag:orca-personal:6768"],
+			"deny": ["tag:orca-work-prod:22", "tag:orca-personal:6768", "tag:orca-personal:22"],
 		},
 		{
 			"src": "tag:orca-work-prod",
@@ -38,7 +39,7 @@
 		},
 		{
 			"src": "tag:orca-personal",
-			"deny": ["tag:orca-work-dev:6768", "tag:orca-work-prod:6768"],
+			"deny": ["tag:orca-work-dev:6768", "tag:orca-work-prod:6768", "tag:orca-work-dev:22"],
 		},
 	],
 }

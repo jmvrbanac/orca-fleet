@@ -30,7 +30,7 @@ Paste `tailscale/policy.hujson` into the admin console at Access controls (https
 
 ## Local check
 
-`scripts/check-acl.sh [file]` evaluates the `tests` block offline (bash, awk, jq; no network or credentials). It also fails on undefined tags or groups. It is a convenience subset of Tailscale semantics (tag/group/user/`autogroup:member` sources, `tag:port` destinations, default deny); Tailscale's own `tests` evaluation at apply time is authoritative. Run it before every apply.
+`scripts/check-acl.sh [file]` evaluates the `tests` block offline (bash, awk, jq; no network or credentials). It also fails on undefined tags or groups. It is a convenience subset of Tailscale semantics (tag/group/user/`autogroup:member` sources, `tag:port` destinations, default deny); Tailscale's own `tests` evaluation at apply time is authoritative, including for which `src` forms a test may use. The admin test uses the member's email (not the group) as `src` for that reason; keep it equal to the `group:orca-admins` member, and if your first apply rejects a test `src`, adjust it to the form Tailscale accepts. Run it before every apply.
 
 ## User-run verification
 
