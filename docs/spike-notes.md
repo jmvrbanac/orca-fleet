@@ -27,7 +27,7 @@ sudo tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-compo
 - Default port: "Without it, serve uses 6768 and moves to another port when 6768 is taken." With `--port`, it exits with an error if the port is in use.
 - `--pairing-address` "changes only the client-advertised address; use a reachable LAN, Tailscale, SSH-forward, or reverse-proxy endpoint."
 - `--bind` "controls the interface the runtime listens on; it accepts a literal IP such as 127.0.0.1, a Tailscale address, or 0.0.0.0."
-- Without `--bind` the advertised endpoint was not tested; I passed `--bind 0.0.0.0` explicitly (Advertised endpoint printed as `ws://127.0.0.1:6768` until `--pairing-address` is used in the pairing link).
+- Behaviour without `--bind` was not tested; I passed `--bind 0.0.0.0` explicitly. The startup banner's "Advertised endpoint" printed `ws://127.0.0.1:6768`; the pairing link uses the `--pairing-address` value.
 - Accepts clients from localhost, LAN (10/8, 172.16/12, 192.168/16, ...) and Tailscale (100.64/10) addresses; public addresses refused unless `--allow-public`.
 - `--supervise` is for service managers (restart with backoff). `--data-root <dir>`, `--no-pairing`, `--grant-desktop-control` (off by default) exist.
 - Env: `ORCA_SERVE_RUNTIME=orcad` (Node server, no Electron; used here), `ORCA_INSTANCE_ID` (set unique per instance when images are copied; or run `orca-ide serve reset-identity`), `ORCA_TERMINAL_MEMORY_MAX`, `ORCA_TERMINAL_MEMORY_SWAP_MAX`, `ORCA_TERMINAL_PROCESS_CEILING`.

@@ -1,0 +1,41 @@
+# Upgrading the golden image
+
+The fleet runs from the single image `orca-fleet/golden:latest`. To upgrade Orca or the
+Claude CLI, bump `ORCA_VERSION` / `CLAUDE_VERSION` in `image/Dockerfile` (the Orca tarball is
+verified against the release sha256 file at build time), then:
+
+```bash
+docker build -t orca-fleet/golden:latest image/      # or: docker pull <registry>/orca-fleet/golden:latest
+scripts/check-image.sh orca-fleet/golden:latest      # must print PASS
+docker compose up -d --force-recreate
+```
+
+`--force-recreate` replaces the containers with ones from the new image and re-attaches the
+same named volumes, so instance state is kept.
+
+## Never use `docker compose down -v` to upgrade
+
+`docker compose down -v` deletes the named volumes. That destroys each instance's Orca
+identity, pairing state, session history and Claude login. Use `docker compose down`
+(without `-v`) or `up -d --force-recreate` instead.
+
+## How identity persists
+
+Nothing instance-specific is baked into the image: there is no `/home/orca/.ssh`, no
+`~/.config/orca`, and no keys or tokens (`scripts/check-image.sh` enforces this). Orca
+creates its identity on first start under `/home/orca/.config/orca` (for example
+`host-installation.json` and the credential key), and Claude keeps its state in
+`/home/orca/.claude`. Each instance mounts its own named volume at `/home/orca`, so identity
+is created once per instance, lives in that volume, and survives container recreation and
+image upgrades. Because every instance starts from an empty identity, instances do not
+share one; if you ever clone a volume, set a unique `ORCA_INSTANCE_ID` or run
+`orca-ide serve reset-identity`.
+
+Verify persistence with `scripts/check-volumes.sh` (uses a throwaway volume and containers,
+and cleans up after itself).
+
+## Runtime configuration
+
+- `ORCA_PAIRING_ADDRESS` (required): address clients use to reach the instance; the
+  entrypoint exits with an error if it is unset.
+- `ORCA_PORT` (default `6768`): port `orca-ide serve` listens on inside the container.

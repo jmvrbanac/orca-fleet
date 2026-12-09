@@ -1,0 +1,54 @@
+# Golden image for the Orca fleet: one `orca-ide serve` per container.
+# Contains NO secrets, SSH keys, Tailscale, tailnet credentials or instance state.
+# Nothing is COPYed from instances/ or host paths (only image/entrypoint.sh).
+FROM debian:stable-slim
+
+ARG TARGETARCH
+ARG ORCA_VERSION=v1.4.301
+# Claude Code: installed with Anthropic's official native installer (claude.ai/install.sh),
+# pinned to an explicit version, then the self-contained binary is placed in /usr/local/bin
+# so it is not shadowed by a volume mounted over /home/orca.
+ARG CLAUDE_VERSION=2.1.337
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl git openssh-client jq \
+ && rm -rf /var/lib/apt/lists/*
+
+# Orca server-only tarball, pinned and verified against the release sha256 file.
+RUN set -eux; \
+    case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
+      amd64|x64)   arch=x64 ;; \
+      arm64|aarch64) arch=arm64 ;; \
+      *) echo "unsupported arch" >&2; exit 1 ;; \
+    esac; \
+    base="https://github.com/stablyai/orca/releases/download/${ORCA_VERSION}"; \
+    cd /tmp; \
+    curl -fsSLO "$base/orca-server-linux-$arch.tar.gz" -O "$base/orca-server-sha256sums.txt"; \
+    sha256sum --check --ignore-missing orca-server-sha256sums.txt; \
+    mkdir -p /opt/orca-server; \
+    tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-components=1; \
+    rm -f orca-server-linux-*.tar.gz orca-server-sha256sums.txt; \
+    ln -s /opt/orca-server/bin/orca-ide /usr/local/bin/orca-ide
+
+# Claude CLI (installer writes under $HOME; use a scratch HOME and keep only the binary).
+RUN set -eux; \
+    export HOME=/tmp/claude-home; mkdir -p "$HOME"; \
+    curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_VERSION}"; \
+    cp -L "$HOME/.local/bin/claude" /usr/local/bin/claude; \
+    rm -rf /tmp/claude-home; \
+    claude --version
+
+# Non-root user. No .ssh, no Orca data dir: identity is created at first start
+# in the instance's own volume (see docs/upgrade.md).
+RUN useradd --create-home --home-dir /home/orca --shell /bin/bash orca
+
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/orca-entrypoint
+
+USER orca
+WORKDIR /home/orca
+ENV ORCA_PORT=6768 \
+    ORCA_SERVE_RUNTIME=orcad
+
+EXPOSE 6768
+ENTRYPOINT ["/usr/local/bin/orca-entrypoint"]
