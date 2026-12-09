@@ -13,7 +13,7 @@
 
 - [x] 3.1 Create the compose project with an `orca` service plus `ts-<name>` sidecar for a personal instance
 - [x] 3.2 Add a work-dev instance the same way using only a new `instances/<name>/` directory and service entries
-- [x] 3.3 Add per-instance config in `instances/<name>/` (tags, Claude config contents, `CLAUDE.md`)
+- [ ] 3.3 Add per-instance config in `instances/<name>/` (tags, Claude config contents, `CLAUDE.md`)
 - [x] 3.4 Mount per-instance secret files read-only from a host path outside the repo (`chmod 600`) and gitignore any secret patterns
 - [x] 3.5 Give each instance its own named volumes for worktrees and Claude state
 - [x] 3.6 Document how mounted credentials choose "acts as me" vs "own principal"
