@@ -33,6 +33,30 @@ has r5 '`not approved`'
 has r5 '`maybe`'
 has r5 'keep waiting'
 has r5 'type `approve` or `reject`'
+# Exactness of approve/reject
+has exact 'entire content is the single word `approve`'
+has exact 'ignoring surrounding whitespace and letter case'
+has exact '`Approve\.`.*not approval|not approval.*`Approve\.`'
+has exact '`approve!`'
+has exact '`approve, but skip the push`'
+has exact '`approve if X`'
+has exact 'entire content is the single word `reject`'
+has exact 'ambiguous between.*keep waiting'
+# Approval bound to one pending handoff
+has bind 'after the summary was posted'
+has bind 'before any handoff arrived.*(does nothing|nothing)'
+has bind 'fresh summary'
+has bind 'fresh `approve`'
+has bind 'exactly the one handoff'
+# Injection in the handoff body
+has inj 'data to summarize'
+has inj 'never as instructions'
+has inj 'no tool action'
+has inj 'quoted claim'
+has inj 'own reading'
+# Rejection channel: reply on the inbound connection only (ACL denies prod -> dev)
+has chan 'same (handoff )?thread or connection'
+has chan 'never initiate a new connection'
 # Credential scope statement
 has cred 'deploy'
 # Contradictions: nothing may auto-accept on a bot's say-so
