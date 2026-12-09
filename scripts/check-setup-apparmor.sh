@@ -9,6 +9,17 @@ s="$repo/scripts/setup-apparmor.sh"
 mkdir "$tmp/bin"
 printf '#!/bin/sh\necho "$@" >>"%s/sudo.log"\nexit 1\n' "$tmp" >"$tmp/bin/sudo"
 printf '#!/bin/sh\necho "$@" >>"%s/parser.log"\nexit 0\n' "$tmp" >"$tmp/bin/apparmor_parser"
+# fake docker for the root-only-profiles probe: behaviour chosen by $STUB_DOCKER
+cat >"$tmp/bin/docker" <<'EOS'
+#!/bin/sh
+echo "$@" >>"$STUB_LOG"
+case "$STUB_DOCKER" in
+  ok) exit 0 ;;
+  missing) echo "docker: Error response from daemon: AppArmor profile \"orca-fleet-dind\" not found" >&2; exit 126 ;;
+  *) echo "docker: Cannot connect to the Docker daemon" >&2; exit 1 ;;
+esac
+EOS
+chmod +x "$tmp/bin/docker"
 chmod +x "$tmp/bin/sudo" "$tmp/bin/apparmor_parser"
 export PATH="$tmp/bin:$PATH"
 fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
@@ -49,7 +60,17 @@ printf 'docker-default (enforce)\n' >"$tmp/profiles"; echo N >"$tmp/enabled"
 chk "AppArmor disabled: passes" 'pf'
 echo Y >"$tmp/enabled"; chmod 000 "$tmp/profiles"
 if [ ! -r "$tmp/profiles" ]; then
-  chk "unreadable profiles file: warns but passes" 'pf && grep -qi "warn" "$tmp/pf" && grep -q "setup-apparmor" "$tmp/pf"'
+  export STUB_LOG="$tmp/docker.log"
+  STUB_DOCKER=ok; export STUB_DOCKER
+  chk "unreadable profiles, docker probe succeeds: passes" 'pf && grep -q "apparmor=orca-fleet-dind" "$STUB_LOG" && grep -q -- "--pull=never" "$STUB_LOG" && grep -q -- "--network none" "$STUB_LOG"'
+  STUB_DOCKER=missing
+  chk "unreadable profiles, probe says profile missing: fails naming the installer" '! pf && grep -q "scripts/setup-apparmor.sh" "$tmp/pf"'
+  STUB_DOCKER=other
+  chk "unreadable profiles, probe inconclusive: warns and passes" 'pf && grep -qi "warn" "$tmp/pf" && grep -q "setup-apparmor" "$tmp/pf"'
+  STUB_DOCKER=ok; ORCA_IMAGE=orca-test/img:1; export ORCA_IMAGE
+  chk "probe uses ORCA_IMAGE" 'pf && grep -q "orca-test/img:1" "$STUB_LOG"'
+  unset ORCA_IMAGE
+  chk "docker missing: warns and passes" 'DOCKER_BIN=/nonexistent/docker pf && grep -qi "warn" "$tmp/pf"'
 fi
 chmod 600 "$tmp/profiles"
 export APPARMOR_ENABLED_FILE="$tmp/nonexistent"

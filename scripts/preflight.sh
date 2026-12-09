@@ -5,7 +5,9 @@
 # Docker sidecar: if any instance has docker.env (looked up under $FLEET/instances/<name>/, so set FLEET
 # or source fleet-dir.sh first; skipped when FLEET is unset) and AppArmor is enabled, the profile
 # orca-fleet-dind must be loaded. Fixture overrides: APPARMOR_ENABLED_FILE, APPARMOR_PROFILES_FILE.
-# The real profiles file is root-only: if it cannot be read, that is a WARNING (unknown), not a failure.
+# The real profiles file is root-only: if it cannot be read, probe via the docker daemon instead
+# (docker run --security-opt apparmor=orca-fleet-dind on $ORCA_IMAGE; DOCKER_BIN overrides docker):
+# success passes, an apparmor/profile error fails, anything inconclusive WARNs and passes.
 # Fails with a message naming the exact missing path or loose mode.
 
 _fleet_mode() { stat -c '%a' "$1"; }
@@ -56,8 +58,22 @@ _fleet_apparmor_check() {
   local en="${APPARMOR_ENABLED_FILE:-/sys/module/apparmor/parameters/enabled}"
   local pr="${APPARMOR_PROFILES_FILE:-/sys/kernel/security/apparmor/profiles}"
   [ "$(cat "$en" 2>/dev/null)" = Y ] || return 0
-  if ! grep -q '' "$pr" 2>/dev/null && [ ! -r "$pr" ]; then
-    echo "PREFLIGHT WARN: cannot read $pr (root-only), so could not confirm the AppArmor profile orca-fleet-dind is loaded; if the docker sidecar fails with 'rootlesskit ... operation not permitted', run scripts/setup-apparmor.sh" >&2
+  if [ ! -r "$pr" ]; then
+    # Root-only profiles file: ask the docker daemon (runs as root) to start a throwaway container under the profile.
+    local img="${ORCA_IMAGE:-orca-fleet/golden:latest}" dk="${DOCKER_BIN:-docker}" err
+    if ! command -v "$dk" >/dev/null 2>&1; then
+      echo "PREFLIGHT WARN: cannot read $pr (root-only) and docker is not available, so could not verify the AppArmor profile orca-fleet-dind; run scripts/setup-apparmor.sh if the docker sidecar fails" >&2
+      return 0
+    fi
+    if err="$("$dk" run --rm --pull=never --network none --security-opt apparmor=orca-fleet-dind --entrypoint true "$img" 2>&1)"; then
+      return 0
+    fi
+    case "$err" in
+      *[Aa]pp[Aa]rmor*|*profile*)
+        echo "PREFLIGHT FAIL: AppArmor profile orca-fleet-dind is not loaded but an instance has docker.env; run scripts/setup-apparmor.sh" >&2
+        return 1 ;;
+    esac
+    echo "PREFLIGHT WARN: cannot read $pr (root-only) and the docker probe with image $img was inconclusive ($(printf '%s' "$err" | head -n1)), so could not verify the AppArmor profile orca-fleet-dind; run scripts/setup-apparmor.sh if the docker sidecar fails" >&2
     return 0
   fi
   if ! grep -q '^orca-fleet-dind ' "$pr"; then
