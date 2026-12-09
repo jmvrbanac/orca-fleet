@@ -34,6 +34,7 @@ services:
     environment:
       TS_HOSTNAME: ts-personal-main
       TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
       TS_EXTRA_ARGS: --advertise-tags=tag:orca-personal
     volumes:
       - personal-main-ts:/var/lib/tailscale
@@ -62,6 +63,7 @@ services:
     environment:
       TS_HOSTNAME: ts-work-dev-1
       TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
       TS_EXTRA_ARGS: --advertise-tags=tag:orca-work-dev
     volumes:
       - work-dev-1-ts:/var/lib/tailscale

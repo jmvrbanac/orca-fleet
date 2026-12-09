@@ -43,6 +43,7 @@ for s in $orcas; do
   qb ".services[\"ts-$n\"] | has(\"ports\")" && bad "ts-$n publishes ports"
   qb ".services[\"ts-$n\"].healthcheck.test | tostring | test(\"tailscale\")" || bad "ts-$n healthcheck does not use tailscale status"
   qb ".services[\"ts-$n\"].environment.TS_EXTRA_ARGS | test(\"--advertise-tags=tag:\")" || bad "ts-$n has no --advertise-tags"
+  [ "$(q ".services[\"ts-$n\"].environment.TS_USERSPACE")" = false ] || bad "ts-$n must set TS_USERSPACE=false (kernel mode)"
   qb ".services[\"$s\"].environment.ORCA_PAIRING_ADDRESS | length > 0" || bad "$s has no per-instance ORCA_PAIRING_ADDRESS"
   # Own volumes
   for v in "$n-worktrees" "$n-claude"; do

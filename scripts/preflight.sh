@@ -5,6 +5,9 @@
 # Fails with a message naming the exact missing path or loose mode.
 
 _fleet_mode() { stat -c '%a' "$1"; }
+# Owner uid check is via this wrapper so tests can stub it. Container uid: FLEET_UID (default 1000).
+_fleet_owner() { stat -c '%u' "$1"; }
+_fleet_uid() { echo "${FLEET_UID:-1000}"; }
 
 # fleet_preflight <secrets-root> <instance>...  -> 0 if all secrets exist with correct modes
 fleet_preflight() {
@@ -24,6 +27,9 @@ fleet_preflight() {
       if [ "$(_fleet_mode "$root/$name/ssh")" != 700 ]; then
         echo "PREFLIGHT FAIL: $root/$name/ssh has mode $(_fleet_mode "$root/$name/ssh"), expected 700" >&2; rc=1
       fi
+      for f in "$root/$name/ssh" $(find "$root/$name/ssh" -type f); do
+        [ "$(_fleet_owner "$f")" = "$(_fleet_uid)" ] || { echo "PREFLIGHT FAIL: $f is owned by uid $(_fleet_owner "$f"), expected container uid $(_fleet_uid) (run: chown -R $(_fleet_uid):$(_fleet_uid) $root/$name/ssh)" >&2; rc=1; }
+      done
       while IFS= read -r f; do
         [ "$(_fleet_mode "$f")" = 600 ] || { echo "PREFLIGHT FAIL: $f has mode $(_fleet_mode "$f"), expected 600" >&2; rc=1; }
       done < <(find "$root/$name/ssh" -type f)
@@ -39,5 +45,6 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   if [ $# -gt 0 ]; then names=("$@"); else
     names=(); for d in "$repo"/instances/*/; do [ -d "$d" ] && names+=("$(basename "$d")"); done
   fi
+  if [ "${#names[@]}" -eq 0 ]; then echo "PREFLIGHT FAIL: no instances found under $repo/instances" >&2; exit 1; fi
   fleet_preflight "$root" "${names[@]}"
 fi

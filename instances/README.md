@@ -17,3 +17,9 @@ No image change is needed.
 There is no code or config difference. Whether an instance acts as you or as its own bot is
 only which credentials are in its `tokens.env` and `ssh/`: put your own keys and tokens there
 to act as you, or a bot account's to act as that principal.
+
+## Notes
+
+- Only `scripts/up.sh` enforces the host-secrets preflight. Other `docker compose` subcommands bypass it.
+- `docker compose config` prints `env_file` secrets in clear text. Never paste its output; use `--no-env-resolution`.
+- After restarting a sidecar, restart the matching `orca-<name>` container too (stale network namespace).

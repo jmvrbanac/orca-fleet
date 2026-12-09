@@ -32,11 +32,18 @@ scan() {
   esac
 }
 
-# 1. /home/orca/.ssh must not exist (an empty dir is also rejected: nothing should pre-create it)
-if scan 'test -e /home/orca/.ssh && echo EXISTS'; then
-  [ -n "$scan_out" ] && bad "/home/orca/.ssh exists in image"
+# 1. /home/orca/.ssh may exist only as an EMPTY directory (mountpoint); any content fails.
+if scan 'if [ -e /home/orca/.ssh ]; then if [ -d /home/orca/.ssh ] && [ -z "$(find /home/orca/.ssh -mindepth 1 2>/dev/null)" ]; then :; else echo BAD; fi; fi'; then
+  [ -n "$scan_out" ] && bad "/home/orca/.ssh is not an empty directory in image"
 else
   bad "scan 1 (.ssh) did not complete"
+fi
+
+# 1b. Mountpoint dirs exist and are owned by orca:orca.
+if scan 'for d in /home/orca/.claude /home/orca/.ssh /home/orca/worktrees; do [ "$(stat -c %U:%G "$d" 2>/dev/null)" = orca:orca ] || echo "$d"; done'; then
+  [ -n "$scan_out" ] && bad "missing or not orca-owned: $scan_out"
+else
+  bad "scan 1b (mountpoints) did not complete"
 fi
 
 # 2. Key/cert files anywhere in the image.
