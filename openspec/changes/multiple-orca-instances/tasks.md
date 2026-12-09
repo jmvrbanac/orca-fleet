@@ -5,9 +5,9 @@
 
 ## 2. Golden image
 
-- [ ] 2.1 Write the Dockerfile on a current base image with `orca serve`, the Claude CLI and common tools
-- [ ] 2.2 Verify the built image holds no SSH keys, tokens, Tailscale keys or instance state
-- [ ] 2.3 Document the manual upgrade steps (rebuild or pull, recreate containers) and confirm named volumes survive
+- [x] 2.1 Write the Dockerfile on a current base image with `orca serve`, the Claude CLI and common tools
+- [x] 2.2 Verify the built image holds no SSH keys, tokens, Tailscale keys or instance state
+- [x] 2.3 Document the manual upgrade steps (rebuild or pull, recreate containers) and confirm named volumes survive
 
 ## 3. Fleet instances (compose)
 
