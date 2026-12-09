@@ -60,4 +60,4 @@ fi
 echo "---"
 echo "Summary: $pass passed, $fail failed, $skip skipped"
 [ "$fail" -eq 0 ] || { echo "RESULT: FAIL"; exit 1; }
-echo "RESULT: OK"
+if [ "$skip" -gt 0 ]; then echo "RESULT: OK ($skip skipped)"; else echo "RESULT: OK"; fi

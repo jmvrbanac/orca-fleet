@@ -24,6 +24,17 @@ The prod bot's instruction file (`instances/work-prod-1/CLAUDE.md`) tells it to:
 `scripts/check-prod-instructions.sh` checks that the file states these rules.
 `docs/prod-approval-test.md` is the manual script that tests the behavior.
 
+## Open decision: handoff transport
+
+Not decided; this is the user's call. The transport by which a dev bot hands work to the prod bot
+is not defined by this change. Orca's cross-server path is a paired server: a dev bot paired with
+the prod server gets terminals running with prod's credentials, and it can type a bare `approve`
+into the prod session, which is indistinguishable from the user typing it. So either never pair
+a dev bot with the prod server, or accept that such pairing bypasses the approval gate entirely.
+
+Until a transport is chosen, tasks 5.3 and 6.4 cannot be run (docs/prod-approval-test.md and
+docs/acceptance.md 6.4 are blocked on it). Record the decision here when made.
+
 ## What the gate is not
 
 The gate relies on agent behavior. It is not network-enforced. A dev bot that can reach port

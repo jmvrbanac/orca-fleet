@@ -1,13 +1,14 @@
 # Instances
 
-Each directory here is one Orca instance. It holds only non-secret config (today: `CLAUDE.md`,
-mounted read-only at `/home/orca/.claude/CLAUDE.md`). Never put secrets here.
+Each directory here is one Orca instance. It holds only non-secret config: `CLAUDE.md`
+(mounted read-only at `/home/orca/.claude/CLAUDE.md`) and `tailscale.env` (the instance's
+`TS_EXTRA_ARGS=--advertise-tags=tag:...`, read by its sidecar). Never put secrets here.
 
 ## Add an instance
 
-1. Create `instances/<name>/CLAUDE.md`.
+1. Create `instances/<name>/CLAUDE.md` and `instances/<name>/tailscale.env` (one line: `TS_EXTRA_ARGS=--advertise-tags=tag:<tier-tag>`).
 2. Create the host secrets in `${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/<name>/` (`ts.env`, `ssh/`, `tokens.env`; see `docs/host-secrets.md`). The Tailscale key must carry the instance's tag.
-3. Copy an existing `ts-<name>` / `orca-<name>` service pair and its three volumes (`<name>-ts`, `<name>-claude`, `<name>-worktrees`) in `compose.yaml`; change the name and the `--advertise-tags` tag.
+3. Copy an existing `ts-<name>` / `orca-<name>` service pair, its three volumes (`<name>-ts`, `<name>-claude`, `<name>-worktrees`) and its own network `<name>` (under top-level `networks:`, attached to only `ts-<name>`) in `compose.yaml`; change the name everywhere (including the `tailscale.env` path).
 4. Run `scripts/check-fleet.sh`, then `scripts/up.sh -d`.
 
 No image change is needed.

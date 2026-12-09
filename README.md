@@ -2,7 +2,7 @@
 
 A fleet of Orca server instances (`personal-main`, `work-dev-1`, `work-prod-1`) built from one
 golden image. Each instance runs behind its own Tailscale sidecar with its own tag, SSH keys,
-tokens and Claude config. Tailnet ACLs keep personal and work apart, and the prod bot waits for
+tokens and Claude config. Tailnet ACLs keep personal and work apart on the tailnet, per-instance Docker networks close the same wall on the Docker host, and the prod bot waits for
 your explicit `approve` before acting on a handoff.
 
 ## Layout

@@ -3,8 +3,12 @@
 # over the tailnet. Host secrets live outside the repo under ${ORCA_FLEET_SECRETS}.
 # Start with scripts/up.sh (runs the secrets preflight first). See docs/host-secrets.md.
 #
-# To add an instance: create instances/<name>/CLAUDE.md, create the host secrets, and copy
-# one ts-/orca- service pair plus its three volumes below (change the name and tag).
+# Isolation: each ts-<name> sits on its own bridge network (see `networks:` at the bottom), so
+# one instance cannot reach another's sidecar over Docker DNS; the orca-<name> services have no
+# networks at all (network_mode: service:ts-<name>). The tailnet ACL governs only the tailnet path.
+#
+# To add an instance: create instances/<name>/CLAUDE.md and tailscale.env (the tag), create the
+# host secrets, and copy one ts-/orca- pair plus its network and three volumes (change the name).
 
 x-orca: &orca
   image: orca-fleet/golden:latest
@@ -18,8 +22,10 @@ x-tailscale: &tailscale
   restart: unless-stopped
   cap_add: [NET_ADMIN]
   devices: ["/dev/net/tun:/dev/net/tun"]
+  # Health = containerboot's own endpoint (TS_ENABLE_HEALTH_CHECK + TS_LOCAL_ADDR_PORT, per-service
+  # environment below). `tailscale status` would use the CLI's default socket, not containerboot's.
   healthcheck:
-    test: ["CMD-SHELL", "tailscale status >/dev/null 2>&1"]
+    test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9002/healthz"]
     interval: 10s
     timeout: 5s
     retries: 12
@@ -30,12 +36,17 @@ services:
   ts-personal-main:
     <<: *tailscale
     hostname: ts-personal-main
-    env_file: ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/personal-main/ts.env
+    # Later file wins: host-secret key first, then the non-secret per-instance tag file.
+    env_file:
+      - ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/personal-main/ts.env
+      - ./instances/personal-main/tailscale.env
+    networks: [personal-main]   # own private bridge; never shared with another sidecar
     environment:
       TS_HOSTNAME: ts-personal-main
       TS_STATE_DIR: /var/lib/tailscale
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
       TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
-      TS_EXTRA_ARGS: --advertise-tags=tag:orca-personal
     volumes:
       - personal-main-ts:/var/lib/tailscale
 
@@ -59,12 +70,17 @@ services:
   ts-work-dev-1:
     <<: *tailscale
     hostname: ts-work-dev-1
-    env_file: ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-dev-1/ts.env
+    # Later file wins: host-secret key first, then the non-secret per-instance tag file.
+    env_file:
+      - ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-dev-1/ts.env
+      - ./instances/work-dev-1/tailscale.env
+    networks: [work-dev-1]   # own private bridge; never shared with another sidecar
     environment:
       TS_HOSTNAME: ts-work-dev-1
       TS_STATE_DIR: /var/lib/tailscale
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
       TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
-      TS_EXTRA_ARGS: --advertise-tags=tag:orca-work-dev
     volumes:
       - work-dev-1-ts:/var/lib/tailscale
 
@@ -90,12 +106,17 @@ services:
   ts-work-prod-1:
     <<: *tailscale
     hostname: ts-work-prod-1
-    env_file: ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-prod-1/ts.env
+    # Later file wins: host-secret key first, then the non-secret per-instance tag file.
+    env_file:
+      - ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-prod-1/ts.env
+      - ./instances/work-prod-1/tailscale.env
+    networks: [work-prod-1]   # own private bridge; never shared with another sidecar
     environment:
       TS_HOSTNAME: ts-work-prod-1
       TS_STATE_DIR: /var/lib/tailscale
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
       TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
-      TS_EXTRA_ARGS: --advertise-tags=tag:orca-work-prod
     volumes:
       - work-prod-1-ts:/var/lib/tailscale
 
@@ -114,6 +135,11 @@ services:
       - work-prod-1-worktrees:/home/orca/worktrees
       - ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-prod-1/ssh:/home/orca/.ssh:ro
       - ./instances/work-prod-1/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro
+
+networks:
+  personal-main:
+  work-dev-1:
+  work-prod-1:
 
 volumes:
   personal-main-ts:

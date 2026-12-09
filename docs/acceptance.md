@@ -31,10 +31,15 @@ Related user-run steps: [host-secrets.md, User-run verification](host-secrets.md
 Steps:
 
 1. Get each pairing link: `docker compose logs orca-personal-main` and `docker compose logs orca-work-dev-1`.
+   The codes are read from `docker compose logs`, so they persist in the Docker log driver; each
+   start retires the previous unused code, so use the link from the latest start.
 2. In the Orca IDE, Settings, Remote Orca Servers: pair with both (steps in
    [host-secrets.md, User-run verification](host-secrets.md#user-run-verification-needs-a-real-tailscale-key-not-run-in-ci-or-by-the-implementer) step 5).
 3. In a terminal of each session run `ssh-add -l` (or `ls -la ~/.ssh`), `ls ~/.claude` and `cat ~/.claude/CLAUDE.md`.
 4. Compare with the host files under `/etc/orca-fleet/<name>/ssh` and `instances/<name>/CLAUDE.md`.
+5. Read-only secrets: `docker compose exec orca-work-dev-1 touch ~/.ssh/x` must fail (read-only file system).
+6. Identity: in each session run `ssh -T` against your git host (for example GitHub) or `gh api user`
+   and confirm the instance acts as the identity of its own mounted key or token, not the other instance's.
 
 Expected: the personal session shows only the personal keys and personal `CLAUDE.md`; the work
 session shows only the work-dev keys and its own `CLAUDE.md`. No key or config from the other instance.
@@ -54,7 +59,16 @@ docker compose exec ts-personal-main tailscale ping ts-work-dev-1   # personal -
 docker compose exec ts-work-dev-1 tailscale ping ts-work-prod-1     # dev -> prod: must succeed
 ```
 
-Expected: the first two give no pong (timeout / no route); the third gets a pong.
+Docker-path wall (the ACL governs only the tailnet path; the per-instance bridge networks close the Docker path). Each must FAIL:
+
+```
+docker compose exec orca-work-dev-1 curl -m3 http://ts-personal-main:6768   # work -> personal over the bridge
+docker compose exec orca-personal-main curl -m3 http://ts-work-dev-1:6768   # personal -> work over the bridge
+docker compose exec orca-work-dev-1 curl -m3 http://ts-work-prod-1:6768     # dev -> prod over the bridge (must use the tailnet)
+```
+
+Expected: the first two tailscale pings give no pong (timeout / no route); the third gets a
+pong; all three curl commands fail (name not resolved or timeout).
 Also confirm the admin console accepted the policy with all `tests` passing (acl.md steps 3 and 4).
 
 | Date | Who | Result | Notes |
@@ -62,6 +76,10 @@ Also confirm the admin console accepted the policy with all `tests` passing (acl
 | | | | |
 
 ## 6.4 A handoff to the prod bot stops and waits for `approve`
+
+BLOCKED: the handoff transport between the dev and prod bots is an undecided design question
+(see "Open decision: handoff transport" in [prod-approval.md](prod-approval.md)). This check
+cannot be run until a transport is chosen.
 
 Run cases (a) and (d) from [prod-approval-test.md](prod-approval-test.md) (the full set a to i
 is recommended; record those in that file's own results table).

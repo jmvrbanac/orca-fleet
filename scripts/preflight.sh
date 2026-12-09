@@ -15,21 +15,25 @@ fleet_preflight() {
   local rc=0 name f
   for name in "$@"; do
     for f in ts.env tokens.env; do
-      if [ ! -f "$root/$name/$f" ]; then
+      if [ ! -e "$root/$name/$f" ]; then
         echo "PREFLIGHT FAIL: missing secret file $root/$name/$f" >&2; rc=1
+      elif [ ! -f "$root/$name/$f" ] || [ ! -r "$root/$name/$f" ]; then
+        echo "PREFLIGHT FAIL: cannot read secret file $root/$name/$f (permission? it must be a regular file readable by the user running compose)" >&2; rc=1
       elif [ "$(_fleet_mode "$root/$name/$f")" != 600 ]; then
         echo "PREFLIGHT FAIL: $root/$name/$f has mode $(_fleet_mode "$root/$name/$f"), expected 600" >&2; rc=1
       fi
     done
-    if [ ! -d "$root/$name/ssh" ]; then
+    if [ ! -e "$root/$name/ssh" ]; then
       echo "PREFLIGHT FAIL: missing secret directory $root/$name/ssh" >&2; rc=1
+    elif [ ! -d "$root/$name/ssh" ] || [ ! -r "$root/$name/ssh" ] || [ ! -x "$root/$name/ssh" ]; then
+      echo "PREFLIGHT FAIL: cannot read secret directory $root/$name/ssh (permission?)" >&2; rc=1
     else
       if [ "$(_fleet_mode "$root/$name/ssh")" != 700 ]; then
         echo "PREFLIGHT FAIL: $root/$name/ssh has mode $(_fleet_mode "$root/$name/ssh"), expected 700" >&2; rc=1
       fi
-      for f in "$root/$name/ssh" $(find "$root/$name/ssh" -type f); do
+      while IFS= read -r -d '' f; do
         [ "$(_fleet_owner "$f")" = "$(_fleet_uid)" ] || { echo "PREFLIGHT FAIL: $f is owned by uid $(_fleet_owner "$f"), expected container uid $(_fleet_uid) (run: chown -R $(_fleet_uid):$(_fleet_uid) $root/$name/ssh)" >&2; rc=1; }
-      done
+      done < <(find "$root/$name/ssh" \( -type d -o -type f \) -print0)
       while IFS= read -r f; do
         [ "$(_fleet_mode "$f")" = 600 ] || { echo "PREFLIGHT FAIL: $f has mode $(_fleet_mode "$f"), expected 600" >&2; rc=1; }
       done < <(find "$root/$name/ssh" -type f)

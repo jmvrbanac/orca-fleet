@@ -41,7 +41,7 @@ RUN set -eux; \
 
 # Non-root user. No .ssh, no Orca data dir: identity is created at first start
 # in the instance's own volume (see docs/upgrade.md).
-RUN useradd --create-home --home-dir /home/orca --shell /bin/bash orca \
+RUN useradd -u 1000 -U --create-home --home-dir /home/orca --shell /bin/bash orca \
  && install -d -o orca -g orca -m 0755 /home/orca/.claude /home/orca/worktrees \
  && install -d -o orca -g orca -m 0700 /home/orca/.ssh
 # The three empty directories above are mountpoints for compose binds/volumes nested under

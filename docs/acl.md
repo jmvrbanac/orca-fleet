@@ -12,6 +12,12 @@ The policy lives in `tailscale/policy.hujson`. It enforces the tier wall at the 
 
 Orca listens on port 6768 (`ORCA_PORT`) inside each sidecar's network namespace.
 
+Scope: the ACL governs only the tailnet path. The Docker path is closed separately: each
+`ts-<name>` sidecar sits on its own bridge network in `compose.yaml` (the `orca-*` services share
+their sidecar's namespace and declare no networks), so one instance cannot reach another's
+sidecar over Docker DNS. `scripts/check-fleet.sh` asserts this; see `docs/acceptance.md` 6.3
+for the user-run checks.
+
 Rules (default deny for everything else):
 
 - `group:orca-admins` to every `tag:orca-*` node, all ports.
@@ -22,7 +28,7 @@ Your devices are the `group:orca-admins` group (not `autogroup:member`), so only
 
 ## Per-instance auth keys
 
-Each instance's key (`TS_AUTHKEY` in `<secrets>/<name>/ts.env`) must be created with exactly that instance's tag, matching `--advertise-tags` in `compose.yaml`: in Settings > Keys > Generate auth key, pick "Tags" and choose the one tag, leave Reusable off, enable Pre-approved. A key with a different or missing tag makes the sidecar fail to join or join under the wrong tier. The admins group must own the tag (`tagOwners`), otherwise the key cannot be created.
+Each instance's key (`TS_AUTHKEY` in `<secrets>/<name>/ts.env`) must be created with exactly that instance's tag, matching `--advertise-tags` in `instances/<name>/tailscale.env`: in Settings > Keys > Generate auth key, pick "Tags" and choose the one tag, leave Reusable off, enable Pre-approved. A key with a different or missing tag makes the sidecar fail to join or join under the wrong tier. The admins group must own the tag (`tagOwners`), otherwise the key cannot be created.
 
 ## Applying the policy
 
@@ -45,4 +51,4 @@ These steps touch your real tailnet and are not run by tooling.
 
 ## Moving to separate tailnets later
 
-Nothing in the image or compose file names a tailnet. To split work and personal into separate tailnets, change only each instance's `TS_AUTHKEY` (a key from the new tailnet) and, if you rename tiers, `--advertise-tags` in `TS_EXTRA_ARGS`; then recreate the sidecar and apply an equivalent policy (tags and `tagOwners`) in the new tailnet. Your IDE host must be able to join both tailnets (second `tailscaled`, node sharing, or two IDEs); see design D2.
+Nothing in the image or compose file names a tailnet. To split work and personal into separate tailnets, change only each instance's `TS_AUTHKEY` (a key from the new tailnet) and, if you rename tiers, `--advertise-tags` in `instances/<name>/tailscale.env`; then recreate the sidecar and apply an equivalent policy (tags and `tagOwners`) in the new tailnet. Your IDE host must be able to join both tailnets (second `tailscaled`, node sharing, or two IDEs); see design D2.

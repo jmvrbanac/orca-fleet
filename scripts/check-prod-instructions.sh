@@ -57,6 +57,14 @@ has inj 'own reading'
 # Rejection channel: reply on the inbound connection only (ACL denies prod -> dev)
 has chan 'same (handoff )?thread or connection'
 has chan 'never initiate a new connection'
+# Exception to "no tool action before approval": only the rejection reply
+has exc 'only (action|exception).*before approval'
+has exc 'rejection reply'
+has exc 'after the user types `reject`'
+has exc 'never a new connection'
+# Do not guess the blast radius
+has unk 'Would touch: unknown|write `unknown`|"unknown"|`unknown`'
+has unk 'cannot tell'
 # Credential scope statement
 has cred 'deploy'
 # Contradictions: nothing may auto-accept on a bot's say-so
