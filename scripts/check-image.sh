@@ -78,6 +78,15 @@ done
 run orca-ide --version >/dev/null 2>&1 || bad "orca-ide --version failed"
 run claude --version >/dev/null 2>&1 || bad "claude --version failed"
 
+# 6. Docker CLI + compose plugin present (inert: no daemon, DOCKER_HOST unset)
+run docker --version >/dev/null 2>&1 || bad "docker --version failed"
+run docker compose version >/dev/null 2>&1 || bad "docker compose version failed"
+if scan 'printenv DOCKER_HOST'; then
+  [ -n "$scan_out" ] && bad "DOCKER_HOST is set in image: $scan_out"
+else
+  bad "scan 6 (DOCKER_HOST) did not complete"
+fi
+
 if [ "$fail" -eq 0 ]; then
   echo "PASS: $img"
 fi

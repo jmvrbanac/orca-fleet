@@ -1,6 +1,9 @@
 # Golden image for the Orca fleet: one `orca-ide serve` per container.
 # Contains NO secrets, SSH keys, Tailscale, tailnet credentials or instance state.
 # Nothing is COPYed from the fleet dir or host paths (only image/entrypoint.sh).
+# Docker CLI + compose plugin only (no daemon). Stage kept as a FROM line so Dependabot tracks it.
+FROM docker:29-cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c AS docker-cli
+
 FROM debian:stable-slim
 
 ARG TARGETARCH
@@ -38,6 +41,10 @@ RUN set -eux; \
     cp -L "$HOME/.local/bin/claude" /usr/local/bin/claude; \
     rm -rf /tmp/claude-home; \
     claude --version
+
+# Docker CLI and compose plugin (client only; DOCKER_HOST is deliberately not set here).
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
 
 # Non-root user. No .ssh, no Orca data dir: identity is created at first start
 # in the instance's own volume (see docs/upgrade.md).
