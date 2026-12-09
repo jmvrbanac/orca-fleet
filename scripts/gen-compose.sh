@@ -40,8 +40,9 @@ for n in "${names[@]}"; do
       || { echo "gen-compose: $df line $ln: expected KEY=value" >&2; exit 1; }
     k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
     case "$k" in
-      DIND_MEM_LIMIT) [[ "$v" =~ ^[0-9]+[kmg]?$ ]] || { echo "gen-compose: $df: bad DIND_MEM_LIMIT '$v' (want e.g. 4g, 512m)" >&2; exit 1; }; dmem[$n]="$v" ;;
-      DIND_CPUS) [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "gen-compose: $df: bad DIND_CPUS '$v' (want e.g. 2, 1.5)" >&2; exit 1; }; dcpus[$n]="$v" ;;
+      # Non-zero (0 means "unlimited" to Docker) and a size needs a unit (a bare number is bytes).
+      DIND_MEM_LIMIT) [[ "$v" =~ ^0*[1-9][0-9]*[kmg]$ ]] || { echo "gen-compose: $df: bad DIND_MEM_LIMIT '$v' (want a non-zero size with a unit k/m/g, e.g. 4g, 512m)" >&2; exit 1; }; dmem[$n]="$v" ;;
+      DIND_CPUS) [[ "$v" =~ ^[0-9]+(\.[0-9]+)?$ && "$v" =~ [1-9] ]] || { echo "gen-compose: $df: bad DIND_CPUS '$v' (want a non-zero number, e.g. 2, 1.5)" >&2; exit 1; }; dcpus[$n]="$v" ;;
       *) echo "gen-compose: $df: unknown key $k (allowed: DIND_MEM_LIMIT, DIND_CPUS)" >&2; exit 1 ;;
     esac
   done <"$df"
@@ -53,6 +54,7 @@ if [ "$any_docker" = 1 ]; then sed '/^# \(BEGIN\|END\) dind/d' "$repo/scripts/do
 else sed '/^# BEGIN dind/,/^# END dind/d' "$repo/scripts/docker-compose.head.yaml" >"$tmp"; fi
 for n in "${names[@]}"; do
   tag="$(sed -n 's/.*--advertise-tags=\(tag:[A-Za-z0-9_-]*\).*/\1/p' "$fleet/instances/$n/tailscale.env" | head -n1)"
+  tags="$(sed -n 's/.*--advertise-tags=\([^[:space:]]*\).*/\1/p' "$fleet/instances/$n/tailscale.env" | head -n1)"   # every tag, for the prod warning
   cat >>"$tmp" <<EOT
   # ---- $n (${tag:-no tag}) ----------------------------------------------------
   ts-$n:
@@ -102,7 +104,7 @@ EOT
 
 EOT
   [ -n "${dmem[$n]:-}" ] || continue
-  case "$tag" in *prod*) echo "gen-compose: WARNING: instance $n (${tag}) is a prod instance with Docker enabled (docker.env); dind-$n is a privileged sidecar" >&2 ;; esac
+  case "$tags" in *prod*) echo "gen-compose: WARNING: instance $n (${tags}) is a prod instance with Docker enabled (docker.env); dind-$n is a privileged sidecar" >&2 ;; esac
   cat >>"$tmp" <<EOT
   dind-$n:
     <<: *dind

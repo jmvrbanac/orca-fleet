@@ -72,6 +72,16 @@ chk "bad_cpus_rejected: quoted value fails" '! run_gen "$f"'
 echo "DIND_MEM_LIMIT=4GB" >"$f/instances/alpha/docker.env"
 chk "bad_cpus_rejected: bad mem size fails naming key" '! run_gen "$f" && grep -q "DIND_MEM_LIMIT" "$tmp/err"'
 
+# zero_limits_rejected: 0 means "unlimited" to Docker, which breaks the resource ceiling; a size needs a unit
+for v in DIND_MEM_LIMIT=0 DIND_MEM_LIMIT=0m DIND_MEM_LIMIT=0g DIND_MEM_LIMIT=000k DIND_MEM_LIMIT=4 DIND_CPUS=0 DIND_CPUS=0.0 DIND_CPUS=00.000; do
+  echo "$v" >"$f/instances/alpha/docker.env"
+  chk "zero_limits_rejected: $v fails naming file and key" '! run_gen "$f" && grep -q "instances/alpha/docker.env" "$tmp/err" && grep -q "${v%%=*}" "$tmp/err" && [ ! -e "$tmp/out.yaml" ]'
+done
+for v in DIND_MEM_LIMIT=10g DIND_MEM_LIMIT=100m DIND_CPUS=0.5 DIND_CPUS=10; do
+  echo "$v" >"$f/instances/alpha/docker.env"
+  chk "zero_limits_rejected: $v still accepted" 'run_gen "$f"'
+done
+
 # mixed_fleet_only_enabled_instance_has_dind
 f="$tmp/f5"; mkfleet "$f" "${fleet_std[@]}"; : >"$f/instances/beta-2/docker.env"
 chk "mixed_fleet_only_enabled_instance_has_dind: generates" 'run_gen "$f"'
@@ -92,6 +102,9 @@ chk "prod_tag_warns_but_succeeds: stderr names prod and instance" 'grep -q prod 
 chk "prod_tag_warns_but_succeeds: dind-gamma generated" 'grep -qx "  dind-gamma:" "$tmp/out.yaml"'
 : >"$f/instances/beta-2/docker.env"; rm "$f/instances/gamma/docker.env"
 chk "prod_tag_warns_but_succeeds: no warning without prod" 'run_gen "$f" && [ ! -s "$tmp/err" ]'
+# prod in a later tag of the --advertise-tags list also warns
+f="$tmp/f7b"; mkfleet "$f" delta:tag:a,tag:a-prod; : >"$f/instances/delta/docker.env"
+chk "prod_tag_warns_but_succeeds: prod in a later tag warns" 'run_gen "$f" && grep -q prod "$tmp/err" && grep -q delta "$tmp/err"'
 
 # compose_config_valid (docker compose config only; never starts anything; throwaway project name)
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
