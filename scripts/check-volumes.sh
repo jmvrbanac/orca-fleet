@@ -20,8 +20,10 @@ trap cleanup EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 docker volume create "$vol" >/dev/null || fail "could not create volume"
-docker run --name "$c1" --entrypoint sh -v "$vol:/home/orca" "$img" \
-  -c "mkdir -p /home/orca/.config/orca && echo '$marker' > /home/orca/.config/orca/marker" \
+# VOLCHECK_SKIP_WRITE=1 skips writing the marker (negative test: the script must then FAIL).
+write_cmd="mkdir -p /home/orca/.config/orca && echo '$marker' > /home/orca/.config/orca/marker"
+[ "${VOLCHECK_SKIP_WRITE:-}" = 1 ] && write_cmd="mkdir -p /home/orca/.config/orca"
+docker run --name "$c1" --entrypoint sh -v "$vol:/home/orca" "$img" -c "$write_cmd" \
   || fail "could not write marker"
 docker rm "$c1" >/dev/null
 

@@ -14,9 +14,29 @@ fi
 # Run a command in the image, bypassing the entrypoint.
 run() { docker run --rm --entrypoint "$1" "$img" "${@:2}"; }
 
+# Canary: every scan below relies on `docker run` working. If it does not, FAIL
+# instead of letting empty output read as "nothing found".
+if [ "$(run sh -c 'echo ok' 2>/dev/null)" != "ok" ]; then
+  echo "FAIL: canary 'docker run ... sh -c echo ok' did not print ok (docker or sh broken)" >&2
+  exit 1
+fi
+
+# Each scan prints a trailing sentinel line; a missing sentinel means the run failed.
+# scan <sh-script>: sets $scan_out (without sentinel); returns 1 if the run failed.
+scan() {
+  local raw
+  raw=$(run sh -c "$1; echo SCAN_DONE" 2>/dev/null) || true
+  case "$raw" in
+    *SCAN_DONE) scan_out="${raw%SCAN_DONE}"; scan_out="${scan_out%$'\n'}"; return 0 ;;
+    *) scan_out=""; return 1 ;;
+  esac
+}
+
 # 1. /home/orca/.ssh must not exist (an empty dir is also rejected: nothing should pre-create it)
-if run sh -c 'test -e /home/orca/.ssh && echo EXISTS' | grep -q EXISTS; then
-  bad "/home/orca/.ssh exists in image"
+if scan 'test -e /home/orca/.ssh && echo EXISTS'; then
+  [ -n "$scan_out" ] && bad "/home/orca/.ssh exists in image"
+else
+  bad "scan 1 (.ssh) did not complete"
 fi
 
 # 2. Key/cert files anywhere in the image.
@@ -24,23 +44,26 @@ fi
 #   /proc /sys /dev           pseudo-filesystems
 #   /etc/ssl/certs            system CA bundle (public *.pem, not secrets)
 #   /usr/share/ca-certificates system CA bundle (public, not secrets)
-found=$(run sh -c '
-  find / \( -path /proc -o -path /sys -o -path /dev -o -path /etc/ssl/certs -o -path /usr/share/ca-certificates \) -prune -o \
-    -type f \( -name "id_rsa*" -o -name "id_ed25519*" -o -name "*.pem" \) -print 2>/dev/null')
-if [ -n "$found" ]; then
-  bad "key-like files present:
-$found"
+if scan 'find / \( -path /proc -o -path /sys -o -path /dev -o -path /etc/ssl/certs -o -path /usr/share/ca-certificates \) -prune -o -type f \( -name "id_rsa*" -o -name "id_ed25519*" -o -name "*.pem" \) -print 2>/dev/null'; then
+  [ -n "$scan_out" ] && bad "key-like files present:
+$scan_out"
+else
+  bad "scan 2 (key files) did not complete"
 fi
 
 # 3. tskey- strings under /home/orca or /etc
-if run sh -c 'grep -rIl "tskey-" /home/orca /etc 2>/dev/null' | grep -q .; then
-  bad "tskey- string found under /home/orca or /etc"
+if scan 'grep -rIl "tskey-" /home/orca /etc 2>/dev/null'; then
+  [ -n "$scan_out" ] && bad "tskey- string found: $scan_out"
+else
+  bad "scan 3 (tskey) did not complete"
 fi
 
 # 4. no tailscale binaries
 for t in tailscale tailscaled; do
-  if run sh -c "command -v $t" >/dev/null 2>&1; then
-    bad "$t is on PATH"
+  if scan "command -v $t >/dev/null 2>&1 && echo FOUND"; then
+    [ -n "$scan_out" ] && bad "$t is on PATH"
+  else
+    bad "scan 4 ($t) did not complete"
   fi
 done
 
