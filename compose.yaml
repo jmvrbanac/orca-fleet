@@ -84,6 +84,37 @@ services:
       - ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-dev-1/ssh:/home/orca/.ssh:ro
       - ./instances/work-dev-1/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro
 
+  # ---- work-prod-1 (tag:orca-work-prod) -------------------------------------------------
+  # Narrow credentials only: its own ssh/ (deploy keys) and tokens.env (repo-scoped tokens).
+  # Approval flow: see instances/work-prod-1/CLAUDE.md and docs/prod-approval.md.
+  ts-work-prod-1:
+    <<: *tailscale
+    hostname: ts-work-prod-1
+    env_file: ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-prod-1/ts.env
+    environment:
+      TS_HOSTNAME: ts-work-prod-1
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
+      TS_EXTRA_ARGS: --advertise-tags=tag:orca-work-prod
+    volumes:
+      - work-prod-1-ts:/var/lib/tailscale
+
+  orca-work-prod-1:
+    <<: *orca
+    network_mode: service:ts-work-prod-1
+    depends_on:
+      ts-work-prod-1:
+        condition: service_healthy
+    env_file: ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-prod-1/tokens.env
+    environment:
+      ORCA_PAIRING_ADDRESS: ts-work-prod-1
+      ORCA_PORT: "6768"
+    volumes:
+      - work-prod-1-claude:/home/orca
+      - work-prod-1-worktrees:/home/orca/worktrees
+      - ${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/work-prod-1/ssh:/home/orca/.ssh:ro
+      - ./instances/work-prod-1/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro
+
 volumes:
   personal-main-ts:
   personal-main-claude:
@@ -91,3 +122,6 @@ volumes:
   work-dev-1-ts:
   work-dev-1-claude:
   work-dev-1-worktrees:
+  work-prod-1-ts:
+  work-prod-1-claude:
+  work-prod-1-worktrees:

@@ -26,7 +26,7 @@ qb() { jq -e "$1" <<<"$cfg" >/dev/null 2>&1; }
 # 3. Per-instance structure
 orcas=$(q '.services | keys[] | select(startswith("orca-"))')
 [ -n "$orcas" ] || bad "no orca-* services"
-for want in personal-main work-dev-1; do
+for want in personal-main work-dev-1 work-prod-1; do
   echo "$orcas" | grep -qx "orca-$want" || bad "service orca-$want missing"
 done
 images=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.image] | unique | length')
@@ -58,7 +58,7 @@ done
 dup=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.volumes[] | select(.type=="volume") | .source] | group_by(.) | map(select(length>1)) | length')
 [ "$dup" = 0 ] || bad "a named volume is shared between orca services"
 # Tier tags
-for pair in "personal-main:tag:orca-personal" "work-dev-1:tag:orca-work-dev"; do
+for pair in "personal-main:tag:orca-personal" "work-dev-1:tag:orca-work-dev" "work-prod-1:tag:orca-work-prod"; do
   qb ".services[\"ts-${pair%%:*}\"].environment.TS_EXTRA_ARGS | contains(\"--advertise-tags=${pair#*:}\")" || bad "ts-${pair%%:*} lacks tag ${pair#*:}"
 done
 

@@ -13,7 +13,8 @@ Secrets live on the Docker host, outside the repository. Root directory:
 
 Modes: directories `chmod 700`, files (including everything under `ssh/`) `chmod 600`.
 All are mounted into containers read-only (`ssh/` as `.ssh:ro`; `*.env` via `env_file`).
-`name` is `personal-main` (tag `tag:orca-personal`) or `work-dev-1` (tag `tag:orca-work-dev`).
+`name` is `personal-main` (tag `tag:orca-personal`), `work-dev-1` (tag `tag:orca-work-dev`) or
+`work-prod-1` (tag `tag:orca-work-prod`).
 
 ```
 sudo install -d -m 700 /etc/orca-fleet /etc/orca-fleet/<name> /etc/orca-fleet/<name>/ssh
@@ -34,6 +35,21 @@ in clear text. Do not paste its output anywhere. Use `docker compose config --no
 
 The Tailscale auth key should be reusable-off, pre-approved, and carry exactly the instance's tag.
 
+## Narrow credentials for work-prod-1
+
+The prod approval gate relies on agent behavior and is not network-enforced
+(see `docs/prod-approval.md`), so the prod instance must hold only what deployment needs.
+Before first start, and whenever you rotate, review `<root>/work-prod-1/` against this list:
+
+- [ ] `ssh/` holds deploy keys only: one key per repo or host, each registered as a read-only
+      or write deploy key on that single repo/host. No personal key, no key reused from another instance.
+- [ ] `tokens.env` holds repo-scoped tokens only (for example a fine-grained token limited to the
+      deployed repos). No personal access token, no org-wide token, no admin scope.
+- [ ] `ts.env` holds a key carrying exactly `tag:orca-work-prod`.
+- [ ] No other instance's secrets path appears in `compose.yaml` for `orca-work-prod-1`
+      (it mounts only `work-prod-1/ssh` and `work-prod-1/tokens.env`).
+- [ ] Each credential can be revoked independently; note where to revoke it.
+
 ## Preflight and starting
 
 `scripts/preflight.sh` fails with a message naming each missing path or loose mode.
@@ -43,7 +59,7 @@ Always start the fleet through `scripts/up.sh`.
 ## User-run verification (needs a real Tailscale key; not run in CI or by the implementer)
 
 1. Create the secrets above, then `scripts/check-fleet.sh` (expect `OK: fleet checks passed`)
-   and `scripts/up.sh -d`. `docker compose ps` shows four healthy services (two `ts-*`, two `orca-*`).
+   and `scripts/up.sh -d`. `docker compose ps` shows six healthy services (three `ts-*`, three `orca-*`).
    In the Tailscale admin console each node `ts-<name>` appears with its own tag.
 2. Sidecar-down: `docker compose stop ts-work-dev-1`, then
    `docker compose exec orca-work-dev-1 curl -m 3 -sS https://example.com`.

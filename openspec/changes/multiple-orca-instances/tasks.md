@@ -26,8 +26,8 @@
 
 ## 5. Prod handoff approval
 
-- [ ] 5.1 Add a work-prod instance with narrowly scoped credentials
-- [ ] 5.2 Write the prod bot's instruction file: summarize, wait, act only on the user's `approve`, never on bot messages, `reject` declines and notifies the sender
+- [x] 5.1 Add a work-prod instance with narrowly scoped credentials
+- [x] 5.2 Write the prod bot's instruction file: summarize, wait, act only on the user's `approve`, never on bot messages, `reject` declines and notifies the sender
 - [ ] 5.3 Test the flow: dev-bot handoff waits, a bot claiming approval is ignored, `approve` runs the whole handoff, `reject` notifies the sender
 
 ## 6. Acceptance
