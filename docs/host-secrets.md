@@ -25,6 +25,9 @@ described here, fixes the mode or owner of anything that already exists, and use
 the steps your user cannot do itself. It never writes secret values and never overwrites a file's
 content, so it is safe to re-run. It prints a to-do per instance (the auth key and its tag, tokens,
 ssh keys) for you to fill in; then run `scripts/preflight.sh`. The manual commands below do the same thing.
+Run it as your normal user, not with `sudo`: it owns the `*.env` files by you (what `scripts/up.sh` needs). If you
+run compose as root instead, chown those files to root afterwards. It refuses a secrets root that already holds
+anything other than instance directories (so a mistyped `FLEET_SECRETS_DIR=/etc` is rejected) and refuses symlinks.
 
 Modes: directories `chmod 700`, files (including everything under `ssh/`) `chmod 600`.
 `ssh/` is mounted into the container read-only (`.ssh:ro`). The `*.env` files are not mounted:
