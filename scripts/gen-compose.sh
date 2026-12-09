@@ -46,6 +46,7 @@ for n in "${names[@]}"; do
       TS_ENABLE_HEALTH_CHECK: "true"
       TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
       TS_USERSPACE: "false"   # kernel mode (NET_ADMIN + /dev/net/tun); default is userspace
+      TS_DEBUG_FIREWALL_MODE: nftables   # the container cannot load the host's iptable_filter module; nftables needs none
     volumes:
       - $n-ts:/var/lib/tailscale
 

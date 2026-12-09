@@ -64,6 +64,7 @@ for s in $orcas; do
   qb ".services[\"ts-$n\"].env_file | length == 2 and (.[0].path | endswith(\"/$n/ts.env\")) and (.[1].path | endswith(\"instances/$n/tailscale.env\"))" || bad "ts-$n env_file must be [<secrets>/$n/ts.env, instances/$n/tailscale.env]"
   qb ".services[\"ts-$n\"].environment | has(\"TS_EXTRA_ARGS\") | not" || bad "ts-$n sets TS_EXTRA_ARGS in compose.yaml (tag must live in instances/$n/tailscale.env)"
   [ "$(q ".services[\"ts-$n\"].environment.TS_USERSPACE")" = false ] || bad "ts-$n must set TS_USERSPACE=false (kernel mode)"
+  [ "$(q ".services[\"ts-$n\"].environment.TS_DEBUG_FIREWALL_MODE")" = nftables ] || bad "ts-$n must set TS_DEBUG_FIREWALL_MODE=nftables (hosts without the iptable_filter module)"
   qb ".services[\"$s\"].environment.ORCA_PAIRING_ADDRESS | length > 0" || bad "$s has no per-instance ORCA_PAIRING_ADDRESS"
   # Own volumes
   for v in "$n-worktrees" "$n-claude"; do
