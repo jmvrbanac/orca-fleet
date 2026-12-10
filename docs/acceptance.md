@@ -110,8 +110,13 @@ Steps:
 5. Exposure, from another tailnet node (not the host): `curl -m3 http://ts-work-dev-1:2375/version` and a connect to
    the inner published port (`nc -vz -w3 ts-work-dev-1 5432`) must both FAIL.
    Also confirm inside the shared netns that `2375` and `5432` are bound to `127.0.0.1` only: `docker compose exec dind-work-dev-1 netstat -ltn` (busybox `netstat`; the golden image has no `ss`).
+   Repeat on a user-defined network: `docker compose exec orca-work-dev-1 sh -c 'docker network create t && docker run -d --network t -p 5433:5432 -e POSTGRES_PASSWORD=x postgres'`;
+   `netstat -ltn` must show `127.0.0.1:5433` and no `0.0.0.0:5433`. (`--ip` alone does not cover user-defined networks.)
+   Re-run this step on every `dind-rootless` image bump.
 6. No change when off: on an instance without `docker.env`, `docker compose exec orca-<other> docker ps` fails to
    connect, and after `scripts/update.sh` its services, volumes and environment are unchanged (no `dind-<other>`, no `<other>-docker`).
+6a. Opt-out: delete `fleet/instances/<other-docker>/docker.env`, run `scripts/up.sh -d`, then `docker ps`: no `dind-<name>` container remains
+   (the volume `<name>-docker` is kept unless you remove it with `docker volume rm`).
 7. Stale netns rule: `docker compose restart ts-work-dev-1` (or recreate it), then confirm the instance only works again
    after `docker compose up -d --force-recreate dind-work-dev-1 orca-work-dev-1` (or `scripts/update.sh`).
 8. State isolation: `docker pull alpine` in one Docker instance; `docker images` in another Docker instance does not list it.

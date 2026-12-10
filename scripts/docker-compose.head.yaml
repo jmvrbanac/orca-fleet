@@ -35,8 +35,9 @@ x-tailscale: &tailscale
     start_period: 20s
 # BEGIN dind (gen-compose.sh keeps this block only when some instance has docker.env)
 
-# Opt-in nested Docker: dind-<name> shares ts-<name>'s netns. Privileged, but confined by the host
-# AppArmor profile orca-fleet-dind (scripts/setup-apparmor.sh); the only privileged service.
+# Opt-in nested Docker: dind-<name> shares ts-<name>'s netns. The only privileged service. The host
+# AppArmor profile orca-fleet-dind (scripts/setup-apparmor.sh) is unconfined apart from granting user
+# namespaces: it is a prerequisite for rootless dockerd, NOT a confinement layer.
 x-dind: &dind
   image: docker:29-dind-rootless@sha256:d12e914c6dbd549c4aa73d88ea64636cedce7e5b1320d89021f73a1a10774745   # pinned; bump deliberately
   restart: unless-stopped
@@ -49,10 +50,11 @@ x-dind: &dind
     DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS: "-p 127.0.0.1:2375:2375/tcp"
   # Must start with the word `dockerd`: an empty command or one starting with `-` makes the image's
   # entrypoint add a TCP listener and a rootlesskit port forward for :2375 on ALL interfaces, which
-  # would put the daemon on the tailnet. API and default publish address (--ip) stay on loopback.
+  # would put the daemon on the tailnet. API and default publish address stay on loopback: --ip covers
+  # only the default bridge; the default-network-opt covers user-defined and compose networks too.
   # The unix socket is for Testcontainers' Ryuk (TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE); it lives in
   # this container's own filesystem and is not shared with orca-<name>.
-  command: ["dockerd", "-H", "tcp://127.0.0.1:2375", "-H", "unix:///run/user/1000/docker.sock", "--ip", "127.0.0.1"]
+  command: ["dockerd", "-H", "tcp://127.0.0.1:2375", "-H", "unix:///run/user/1000/docker.sock", "--ip", "127.0.0.1", "--default-network-opt", "bridge=com.docker.network.bridge.host_binding_ipv4=127.0.0.1"]
   healthcheck:
     test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
     interval: 10s

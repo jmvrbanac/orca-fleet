@@ -5,6 +5,8 @@ updates:
   # Images pinned in scripts/docker-compose.head.yaml, the template the generated compose.yaml starts
   # from: tailscale/tailscale (stay on even-minor stable releases) and the docker:<n>-dind-rootless
   # sidecar (tag plus digest; keep its major in step with docker:<n>-cli in image/Dockerfile).
+  # A dind-rootless bump must re-run acceptance 6.5 step 5 (docs/acceptance.md): the loopback-only
+  # guarantee depends on that image's entrypoint behaviour.
   # Named docker-compose.*.yaml so Dependabot recognises it.
   - package-ecosystem: docker-compose
     directory: /scripts

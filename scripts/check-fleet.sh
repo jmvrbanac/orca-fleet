@@ -85,6 +85,7 @@ shared=$(q '[.services | to_entries[] | select(.key|startswith("ts-")) | .value.
 dhost=tcp://127.0.0.1:2375
 dsock=unix:///run/user/1000/docker.sock
 rkflags="-p 127.0.0.1:2375:2375/tcp"
+netopt="bridge=com.docker.network.bridge.host_binding_ipv4=127.0.0.1"
 for n in "${inst[@]}"; do
   s="orca-$n"; d="dind-$n"
   if [ ! -f "$FLEET/instances/$n/docker.env" ]; then
@@ -114,6 +115,9 @@ for n in "${inst[@]}"; do
     || bad "$d dockerd must set --ip 127.0.0.1"
   qb ".services[\"$d\"].command | map(select(startswith(\"-H=\") or startswith(\"--host=\") or startswith(\"--ip=\") or contains(\"0.0.0.0\"))) | length==0" \
     || bad "$d dockerd has a --host=/--ip= form or 0.0.0.0 (use -H $dhost --ip 127.0.0.1)"
+  # --ip only covers the default bridge; this sets the bind address for user-defined and compose networks.
+  [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"--default-network-opt\") | \$c[.+1]] | join(\" \")")" = "$netopt" ] \
+    || bad "$d dockerd must set --default-network-opt $netopt (exactly once)"
   [ "$(q ".services[\"$s\"].environment.DOCKER_HOST")" = "$dhost" ] || bad "$s must set DOCKER_HOST=$dhost"
   # Resource ceiling: 0 or unset means unlimited
   qb ".services[\"$d\"].mem_limit | (. != null and (tostring | tonumber) > 0)" || bad "$d must set a non-zero mem_limit"
