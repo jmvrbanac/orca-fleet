@@ -100,8 +100,10 @@ Steps:
 
 1. `scripts/up.sh -d`, then `docker compose ps` (expect `dind-work-dev-1` healthy).
 2. `docker compose exec orca-work-dev-1 docker run --rm hello-world` prints the hello message.
-3. `docker compose exec orca-work-dev-1 docker run -d --name pg -e POSTGRES_PASSWORD=x -p 5432:5432 -v pgdata:/var/lib/postgresql/data postgres`,
-   then from `orca-work-dev-1` connect to `localhost:5432` (for example `pg_isready -h localhost` or a client).
+3. `docker compose exec orca-work-dev-1 docker run -d --name pg -e POSTGRES_PASSWORD=x -p 5432:5432 -v pgdata:/var/lib/postgresql postgres`
+   (the mount is `/var/lib/postgresql`, not `.../data`: postgres 18+ refuses the old path),
+   then from `orca-work-dev-1` connect to `localhost:5432`. The golden image has no Postgres client, so use
+   `timeout 3 bash -c '</dev/tcp/127.0.0.1/5432'` or `docker exec pg psql -U postgres -c 'select 1'`.
 4. Persistence: write data into `pgdata`, run `docker compose up -d --force-recreate dind-work-dev-1`, wait for healthy,
    start a new container using `pgdata` and confirm the data is there.
 5. Exposure, from another tailnet node (not the host): `curl -m3 http://ts-work-dev-1:2375/version` and a connect to
