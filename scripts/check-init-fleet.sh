@@ -3,6 +3,7 @@
 # examples/, refuses to overwrite it, the generator emits a ts-/orca- pair per instance (including a
 # user-added one), --strict flags the placeholder, and the tracked tree is untouched.
 set -u
+unset FLEET_DIR  # the test builds its own throwaway fleet; an inherited FLEET_DIR (update.sh sets one) would point it at the real one
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)" || exit 1; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/r" && cp -r "$repo/scripts" "$repo/examples" "$tmp/r/" && git -C "$tmp/r" init -q . && git -C "$tmp/r" add -A >/dev/null 2>&1 && git -C "$tmp/r" -c user.name=t -c user.email=t@t commit -qm x
