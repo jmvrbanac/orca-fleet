@@ -45,7 +45,8 @@ Docker CLI and compose plugin; it does not set `DOCKER_HOST`.
   puts `:2375` on loopback of the shared namespace (and nowhere else).
 - Result: the daemon (no TLS) listens on `127.0.0.1:2375` only in the instance's network namespace.
   Verified in the spike from a sibling container on the sidecar's bridge network: `:2375` is not
-  reachable from there. Tailnet traffic arrives on the `tailscale0` address, not loopback.
+  reachable from there. By construction, tailnet traffic arrives on the `tailscale0` address, not
+  loopback, so it cannot reach a loopback-only listener (not probed from another tailnet node; see below).
 - `--ip 127.0.0.1` makes `-p 5432:5432` on an inner container bind to loopback by default, so the
   agent reaches it at `localhost:5432` (verified: listens on `127.0.0.1:5432` only, not reachable
   from the bridge).
@@ -112,7 +113,7 @@ TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/1000/docker.sock
 
 which is the daemon's socket inside `dind-<name>`. The alternative is
 `TESTCONTAINERS_RYUK_DISABLED=true` (no reaper: leftover test containers are not cleaned up
-automatically).
+automatically; not exercised in the spike).
 
 ## Hosts without AppArmor
 
