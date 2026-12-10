@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-docker-sidecar. Update Purpose after archive.
+Let an Orca instance run its own containers (Docker, Compose, Testcontainers) without giving it the host Docker socket: an opt-in, per-instance rootless Docker-in-Docker sidecar that shares the instance's Tailscale network namespace, keeps its API and published ports on loopback, and is resource-limited and AppArmor-gated.
 
 ## Requirements
 
