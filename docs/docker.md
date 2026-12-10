@@ -24,8 +24,9 @@ The preflight (run by `up.sh` and `check-fleet.sh`) refuses to start when an ins
 `docker.env`, AppArmor is enabled and the profile `orca-fleet-dind` is not loaded. On a typical host
 the non-root user cannot read `/sys/kernel/security/apparmor/profiles`, so the preflight instead
 probes through the docker daemon by starting a throwaway container from the golden image under the
-profile. The probe needs that image to exist locally; if it does not (or the result is
-inconclusive) the preflight only warns and continues.
+profile. The probe needs that image to exist locally, so `up.sh` builds the image (`ensure-image.sh`)
+before running the preflight; only if the result is still inconclusive does the preflight warn and
+continue. Only a probe error that mentions AppArmor counts as "profile not loaded".
 
 ## What you get
 
@@ -45,11 +46,14 @@ Docker CLI and compose plugin; it does not set `DOCKER_HOST`.
   puts `:2375` on loopback of the shared namespace (and nowhere else).
 - Result: the daemon (no TLS) listens on `127.0.0.1:2375` only in the instance's network namespace.
   Verified in the spike from a sibling container on the sidecar's bridge network: `:2375` is not
-  reachable from there. By construction, tailnet traffic arrives on the `tailscale0` address, not
-  loopback, so it cannot reach a loopback-only listener (not probed from another tailnet node; see below).
-- `--ip 127.0.0.1` makes `-p 5432:5432` on an inner container bind to loopback by default, so the
-  agent reaches it at `localhost:5432` (verified: listens on `127.0.0.1:5432` only, not reachable
-  from the bridge).
+  reachable from there. Tailnet traffic arrives on the `tailscale0` address, not loopback, so it
+  cannot reach a loopback-only listener; probed from another tailnet node, see Status below.
+- Inner published ports bind to loopback by default on BOTH kinds of network. `--ip 127.0.0.1` only
+  affects the default bridge; containers on user-defined networks (including every `docker compose`
+  project network) ignore it and bind `0.0.0.0`. The sidecar therefore also sets
+  `--default-network-opt bridge=com.docker.network.bridge.host_binding_ipv4=127.0.0.1`. Verified on a
+  rootless dind: ports published from the default bridge, a user-defined network and a compose
+  network all show `127.0.0.1` in `netstat`. The agent reaches them at `localhost:<port>`.
 - An explicit `-p 0.0.0.0:5433:5432` inside publishes on all of the instance's addresses: in the
   spike it WAS reachable from the sibling container on the bridge, and expect it to reach the
   instance's tailnet address too (not probed from the tailnet). The only gate is your ACL, so do
@@ -74,8 +78,12 @@ Images, containers and volumes of the inner daemon live in the volume `<name>-do
 recreating the sidecar and is not shared between instances. **Never run `docker compose down -v`**:
 it deletes this volume along with every other instance volume.
 
-Rollback: delete `fleet/instances/<name>/docker.env` and run `scripts/up.sh -d`. The sidecar and
-`DOCKER_HOST` go away; the `<name>-docker` volume is kept (delete it by hand if you want it gone).
+Rollback: delete `fleet/instances/<name>/docker.env` and run `scripts/up.sh -d`. `DOCKER_HOST` goes
+away and the sidecar stops being generated. `docker compose up` itself never removes the now-orphaned
+`dind-<name>` container, so `up.sh` (and therefore `update.sh`) runs `scripts/remove-dind-orphans.sh`
+first, which removes any `dind-*` container of this checkout whose service is no longer generated
+(nothing else is touched). Check with `docker ps`: no `dind-<name>`. The `<name>-docker` volume is
+KEPT, with all inner images and data; delete it by hand (`docker volume rm`) if you want it gone.
 
 ## Restarts and the stale network namespace rule
 
@@ -125,7 +133,7 @@ start on such a host, report it.
 ## Status / verification
 
 Static checks (`scripts/check-all.sh`) verify the generated configuration, including that the
-daemon is configured for loopback only (command, `-H` values, `--ip`, and the rootlesskit forward).
+daemon is configured for loopback only (command, `-H` values, `--ip`, `--default-network-opt`, and the rootlesskit forward).
 
 A spike against a real `ts-<name>` sidecar (`docker:29-dind-rootless`) verified:
 
@@ -136,6 +144,20 @@ A spike against a real `ts-<name>` sidecar (`docker:29-dind-rootless`) verified:
 - Data in an inner named volume survives `up -d --force-recreate dind-<name>`.
 - Ryuk works with `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` as described above.
 
-Still operator-verified: the probe from another tailnet node (the spike's auth key was single-use,
-so it could not be run). Run the exposure steps in
-[acceptance.md](acceptance.md#65-nested-docker-sidecar) before relying on the loopback guarantee.
+Live run (2026-12-10), from another tailnet peer: `:2375` and an inner `:5432` were refused, the
+control port `:6768` connected, and `netstat` inside the instance showed only `127.0.0.1` listeners.
+Persistence across a `dind-<name>` recreate was verified; the inner container and its volume survive
+as a stopped container. Re-run the exposure steps in
+[acceptance.md](acceptance.md#65-nested-docker-sidecar) after any change to the sidecar.
+
+## Known limitations
+
+- Image bumps: the loopback guarantee depends on the `docker:<n>-dind-rootless` entrypoint's behaviour
+  (see the command and rootlesskit notes above). Any bump of that image, including a Dependabot PR,
+  must re-run acceptance 6.5 step 5 before merging.
+- AppArmor 3.x hosts: `host/apparmor/orca-fleet-dind` declares `abi <abi/4.0>`. Hosts with AppArmor 3.x
+  need that line adjusted (or removed) before `setup-apparmor.sh` can load it.
+- `scripts/preflight.sh <name>` with explicit instance arguments skips the AppArmor check (it has no
+  fleet to look up `docker.env` in). `up.sh`, which runs it with no arguments, is unaffected.
+- The profile is `flags=(unconfined)` plus `userns,`: it is a prerequisite for rootless dockerd, not a
+  confinement layer. `dind-<name>` is privileged.
