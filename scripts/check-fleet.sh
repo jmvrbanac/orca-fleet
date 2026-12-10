@@ -83,6 +83,8 @@ shared=$(q '[.services | to_entries[] | select(.key|startswith("ts-")) | .value.
 [ "$shared" = 0 ] || bad "two ts-* sidecars share a network (breaks the Docker-path wall)"
 # Opt-in Docker sidecar (instances/<n>/docker.env), asserted on the resolved config so anchor merges count.
 dhost=tcp://127.0.0.1:2375
+dsock=unix:///run/user/1000/docker.sock
+rkflags="-p 127.0.0.1:2375:2375/tcp"
 for n in "${inst[@]}"; do
   s="orca-$n"; d="dind-$n"
   if [ ! -f "$FLEET/instances/$n/docker.env" ]; then
@@ -96,12 +98,18 @@ for n in "${inst[@]}"; do
   qb ".services[\"$d\"] | has(\"networks\")" && bad "$d has networks: (would bypass sidecar)"
   [ "$(q ".services[\"$d\"].depends_on[\"ts-$n\"].condition")" = service_healthy ] || bad "$d must depend_on ts-$n with condition service_healthy"
   [ "$(q ".services[\"$s\"].depends_on[\"$d\"].condition")" = service_healthy ] || bad "$s must depend_on $d with condition service_healthy"
-  qb ".services[\"$d\"].security_opt | index(\"apparmor=orca-fleet-dind\") != null" || bad "$d must set security_opt apparmor=orca-fleet-dind"
+  qb ".services[\"$d\"].security_opt | map(select(startswith(\"apparmor=\"))) == [\"apparmor=orca-fleet-dind\"]" \
+    || bad "$d must set exactly one security_opt apparmor= entry: apparmor=orca-fleet-dind"
+  qb ".services[\"$d\"].entrypoint != null" && bad "$d must not override entrypoint (the image's entrypoint runs rootlesskit)"
   qb ".services[\"$d\"].volumes | map(select(.type==\"volume\" and .source==\"$n-docker\")) | length==1" || bad "$d does not mount own volume $n-docker"
   # Loopback only: the image's entrypoint adds an all-interfaces :2375 listener unless the command starts with dockerd.
   [ "$(q ".services[\"$d\"].command[0]")" = dockerd ] || bad "$d command must start with dockerd"
-  [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"-H\" or \$c[.]==\"--host\") | \$c[.+1]] | join(\" \")")" = "$dhost" ] \
-    || bad "$d dockerd -H must be $dhost (only)"
+  # TCP for orca-<n>; the unix socket stays inside dind-<n> (Testcontainers' Ryuk mounts it there).
+  [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"-H\" or \$c[.]==\"--host\") | \$c[.+1]] | join(\" \")")" = "$dhost $dsock" ] \
+    || bad "$d dockerd -H must be exactly $dhost $dsock"
+  # Rootless dockerd listens in rootlesskit's own netns; this forward is what puts :2375 on the shared netns's loopback.
+  [ "$(q ".services[\"$d\"].environment.DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS")" = "$rkflags" ] \
+    || bad "$d must set DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=$rkflags (exactly)"
   [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"--ip\") | \$c[.+1]] | join(\" \")")" = 127.0.0.1 ] \
     || bad "$d dockerd must set --ip 127.0.0.1"
   qb ".services[\"$d\"].command | map(select(startswith(\"-H=\") or startswith(\"--host=\") or startswith(\"--ip=\") or contains(\"0.0.0.0\"))) | length==0" \
@@ -122,7 +130,11 @@ done
 for k in $(q '.services | keys[]'); do
   qb ".services[\"$k\"].volumes[]? | select(.type==\"bind\") | .source | select(contains(\"docker.sock\"))" && bad "$k bind-mounts docker.sock"
   case "$k" in dind-*) ;; *) qb ".services[\"$k\"].privileged == true" && bad "$k is privileged (only dind-* may be)" ;; esac
-  case "$k" in orca-*) qb ".services[\"$k\"].cap_drop | index(\"ALL\") != null" || bad "$k must cap_drop ALL" ;; esac
+  case "$k" in orca-*)
+    qb ".services[\"$k\"].cap_drop | index(\"ALL\") != null" || bad "$k must cap_drop ALL"
+    qb ".services[\"$k\"].security_opt | index(\"no-new-privileges:true\") != null" || bad "$k must set security_opt no-new-privileges:true"
+    [ "$(q ".services[\"$k\"].user")" = "1000:1000" ] || bad "$k must run as user 1000:1000" ;;
+  esac
 done
 # Tier tags: read from the instance's non-secret tailscale.env, found via the compose config
 for n in "${inst[@]}"; do

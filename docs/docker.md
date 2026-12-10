@@ -38,15 +38,27 @@ Docker CLI and compose plugin; it does not set `DOCKER_HOST`.
 
 ## Exposure model
 
-- The daemon listens on `tcp://127.0.0.1:2375` (no TLS) inside the instance's network namespace:
-  loopback only, so it is not reachable from the tailnet or other containers.
+- Rootless `dockerd` runs inside rootlesskit's own network namespace, so `-H tcp://127.0.0.1:2375`
+  on its own listens on rootlesskit's loopback, not on the instance's shared namespace, and
+  `orca-<name>` cannot connect. The sidecar sets
+  `DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS="-p 127.0.0.1:2375:2375/tcp"`, a rootlesskit port forward that
+  puts `:2375` on loopback of the shared namespace (and nowhere else).
+- Result: the daemon (no TLS) listens on `127.0.0.1:2375` only in the instance's network namespace.
+  Verified in the spike from a sibling container on the sidecar's bridge network: `:2375` is not
+  reachable from there. Tailnet traffic arrives on the `tailscale0` address, not loopback.
 - `--ip 127.0.0.1` makes `-p 5432:5432` on an inner container bind to loopback by default, so the
-  agent reaches it at `localhost:5432` and the tailnet does not.
-- An explicit `-p 0.0.0.0:8080:80` inside publishes on the instance's tailnet address. The only
-  gate is your ACL, so do that deliberately.
+  agent reaches it at `localhost:5432` (verified: listens on `127.0.0.1:5432` only, not reachable
+  from the bridge).
+- An explicit `-p 0.0.0.0:5433:5432` inside publishes on all of the instance's addresses: in the
+  spike it WAS reachable from the sibling container on the bridge, and expect it to reach the
+  instance's tailnet address too (not probed from the tailnet). The only gate is your ACL, so do
+  that deliberately.
 - The command must start with the word `dockerd`. With an empty command, or one starting with `-`,
-  the image's entrypoint adds a TCP listener and port forward for `:2375` on all interfaces, which
-  would put the daemon on the tailnet.
+  the image's entrypoint adds a TCP listener and a rootlesskit port forward for `:2375` on all
+  interfaces, which would put the daemon on the tailnet.
+- The daemon also listens on the unix socket `/run/user/1000/docker.sock` (for Testcontainers'
+  Ryuk, below). That socket is in `dind-<name>`'s own filesystem and is not shared with
+  `orca-<name>`.
 - No host `docker.sock` is mounted into any service.
 
 ## Resource ceiling
@@ -89,8 +101,18 @@ Inner containers stop whenever the sidecar stops and have no restart policy unle
 ## Testcontainers
 
 `DOCKER_HOST=tcp://127.0.0.1:2375` is set for the orca container, which is what Testcontainers reads.
-Compatibility of Testcontainers (including the Ryuk reaper) with this daemon has NOT been verified
-yet: the spike for it is still pending. Do not rely on it until it is recorded.
+
+The Ryuk reaper bind-mounts the daemon's socket into its own container. With the default
+(`/var/run/docker.sock`) that fails, because the socket does not exist in the rootless daemon's
+namespace. Verified to work: set, in the test environment inside `orca-<name>`,
+
+```
+TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/1000/docker.sock
+```
+
+which is the daemon's socket inside `dind-<name>`. The alternative is
+`TESTCONTAINERS_RYUK_DISABLED=true` (no reaper: leftover test containers are not cleaned up
+automatically).
 
 ## Hosts without AppArmor
 
@@ -102,6 +124,17 @@ start on such a host, report it.
 ## Status / verification
 
 Static checks (`scripts/check-all.sh`) verify the generated configuration, including that the
-daemon is configured for loopback only. They do not prove the real runtime behaviour: that spike is
-still pending. The runtime exposure check (steps in [acceptance.md](acceptance.md#65-nested-docker-sidecar))
-must be run by the operator before relying on the loopback guarantee.
+daemon is configured for loopback only (command, `-H` values, `--ip`, and the rootlesskit forward).
+
+A spike against a real `ts-<name>` sidecar (`docker:29-dind-rootless`) verified:
+
+- `:2375` and an inner `-p 5432:5432` listen on `127.0.0.1` only in the shared namespace;
+  `docker info` works from the instance (rootless, overlayfs).
+- Neither is reachable from a sibling container on the sidecar's bridge network; a deliberate inner
+  `-p 0.0.0.0:...` is (positive control).
+- Data in an inner named volume survives `up -d --force-recreate dind-<name>`.
+- Ryuk works with `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` as described above.
+
+Still operator-verified: the probe from another tailnet node (the spike's auth key was single-use,
+so it could not be run). Run the exposure steps in
+[acceptance.md](acceptance.md#65-nested-docker-sidecar) before relying on the loopback guarantee.

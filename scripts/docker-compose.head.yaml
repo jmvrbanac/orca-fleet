@@ -42,10 +42,17 @@ x-dind: &dind
   restart: unless-stopped
   privileged: true
   security_opt: ["apparmor=orca-fleet-dind"]
+  # Rootless dockerd runs inside rootlesskit's own network namespace, so its 127.0.0.1 is NOT the
+  # shared ts-<name> netns that orca-<name> sees. This rootlesskit port forward bridges :2375 into
+  # the shared netns on loopback only (never on all interfaces, which would reach the tailnet).
+  environment:
+    DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS: "-p 127.0.0.1:2375:2375/tcp"
   # Must start with the word `dockerd`: an empty command or one starting with `-` makes the image's
   # entrypoint add a TCP listener and a rootlesskit port forward for :2375 on ALL interfaces, which
-  # would put the daemon on the tailnet. API and default publish address stay on loopback.
-  command: ["dockerd", "-H", "tcp://127.0.0.1:2375", "--ip", "127.0.0.1"]
+  # would put the daemon on the tailnet. API and default publish address (--ip) stay on loopback.
+  # The unix socket is for Testcontainers' Ryuk (TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE); it lives in
+  # this container's own filesystem and is not shared with orca-<name>.
+  command: ["dockerd", "-H", "tcp://127.0.0.1:2375", "-H", "unix:///run/user/1000/docker.sock", "--ip", "127.0.0.1"]
   healthcheck:
     test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
     interval: 10s

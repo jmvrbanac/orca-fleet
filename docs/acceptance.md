@@ -115,7 +115,8 @@ Steps:
 
 Expected: steps 2 to 4 succeed; both connections in step 5 fail and the listeners are loopback only; step 6 shows no sidecar
 for the instance without `docker.env`; step 7 confirms the recreate rule. This is the runtime check for the loopback
-guarantee, which offline checks only verify on the generated config. Record any Testcontainers (Ryuk) trial in the notes.
+guarantee, which offline checks only verify on the generated config. Record any Testcontainers (Ryuk) trial in the notes
+(Ryuk needs `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/1000/docker.sock`, see [docker.md](docker.md#testcontainers)).
 
 | Date | Who | Result | Notes |
 |------|-----|--------|-------|
