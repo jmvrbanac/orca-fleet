@@ -74,6 +74,7 @@ Secrets never live in this repo; they live on the host (see [docs/host-secrets.m
 
 - The prod approval gate is enforced by the agent's instructions only (see [docs/prod-approval.md](docs/prod-approval.md)).
 - The dev-to-prod handoff transport is an open decision, documented in the same file.
+- The opt-in Docker sidecar (`docker.env`) runs a privileged container under a non-confining AppArmor profile; see [docs/docker.md](docs/docker.md) and [SECURITY.md](SECURITY.md) before enabling it.
 - Per-instance Claude config contents (task 3.3) are left to you.
 - The live acceptance steps (tailnet apply, bring-up, handoff test) are user-run; see [docs/acceptance.md](docs/acceptance.md).
   Offline checks (`scripts/check-all.sh`) do not prove them.

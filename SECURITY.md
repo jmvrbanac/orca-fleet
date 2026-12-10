@@ -24,6 +24,14 @@ What it does not guarantee:
 - `env_file` secrets become container environment variables, visible to anything running in the container.
 - The ACL check (`scripts/check-acl.sh`) is a local convenience subset; Tailscale's own evaluation is authoritative.
 - A compromised Docker host, or anyone with access to `/etc/orca-fleet`, defeats all isolation.
+- **The opt-in Docker sidecar weakens the per-instance wall.** An instance with `docker.env` gets a `dind-<name>`
+  container that runs `privileged: true` under an AppArmor profile that confines nothing beyond allowing user
+  namespaces (`flags=(unconfined)`, see `host/apparmor/orca-fleet-dind`). The daemon inside is rootless (uid 1000), the host
+  Docker socket is never mounted, and the API and inner published ports stay on loopback of the shared network
+  namespace, but a container escape from a privileged container is a host-level risk. Anything running as the agent
+  can start inner containers through that API, with the instance's network egress. Publishing an inner port on
+  `0.0.0.0` on purpose exposes it to the tailnet. Do not enable it on the prod instance (`up.sh` warns), keep the
+  instance's credentials narrow, and read [docs/docker.md](docs/docker.md) before turning it on.
 
 ## Handling secrets
 
