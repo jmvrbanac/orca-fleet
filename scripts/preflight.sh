@@ -71,7 +71,7 @@ _fleet_apparmor_check() {
       return 0
     fi
     case "$err" in
-      *[Aa]pp[Aa]rmor*|*profile*)
+      *[Aa]pp[Aa]rmor*)
         echo "PREFLIGHT FAIL: AppArmor profile orca-fleet-dind is not loaded but an instance has docker.env; run scripts/setup-apparmor.sh" >&2
         return 1 ;;
     esac

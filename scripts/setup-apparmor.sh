@@ -3,7 +3,7 @@
 #   scripts/setup-apparmor.sh [--dry-run] [--force]
 # Copies host/apparmor/orca-fleet-dind to /etc/apparmor.d/orca-fleet-dind (mode 644, root) and loads it
 # with apparmor_parser -r. Safe to re-run. Uses sudo only for steps your user cannot do itself
-# (sudo -n without a tty). Does nothing unless some instance in your fleet has docker.env; --force skips that check.
+# (sudo -n without a tty). Does nothing unless some instance in your fleet has docker.env; --force skips that check and needs no fleet/ directory.
 # APPARMOR_DIR overrides /etc/apparmor.d (for tests).
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,7 +15,9 @@ for a in "$@"; do
     *) echo "usage: scripts/setup-apparmor.sh [--dry-run] [--force]" >&2; exit 2 ;;
   esac
 done
-. "$repo/scripts/fleet-dir.sh"; require_real_fleet || exit 1
+. "$repo/scripts/fleet-dir.sh"
+# --force installs without looking at any fleet, so it must not require fleet/ to exist.
+if [ "$force" = 0 ]; then require_real_fleet || exit 1; fi
 
 src="$repo/host/apparmor/orca-fleet-dind"
 dir="${APPARMOR_DIR:-/etc/apparmor.d}"
