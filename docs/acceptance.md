@@ -104,8 +104,9 @@ Steps:
    (the mount is `/var/lib/postgresql`, not `.../data`: postgres 18+ refuses the old path),
    then from `orca-work-dev-1` connect to `localhost:5432`. The golden image has no Postgres client, so use
    `timeout 3 bash -c '</dev/tcp/127.0.0.1/5432'` or `docker exec pg psql -U postgres -c 'select 1'`.
-4. Persistence: write data into `pgdata`, run `docker compose up -d --force-recreate dind-work-dev-1`, wait for healthy,
-   start a new container using `pgdata` and confirm the data is there.
+4. Persistence: write a row (`docker exec pg psql -U postgres -c 'create table t(x int); insert into t values (42);'`),
+   run `docker compose up -d --force-recreate dind-work-dev-1`, wait for healthy. Inner containers survive a recreate
+   (stopped, since there is no restart policy), so `docker start pg` and confirm `select * from t` still returns 42.
 5. Exposure, from another tailnet node (not the host): `curl -m3 http://ts-work-dev-1:2375/version` and a connect to
    the inner published port (`nc -vz -w3 ts-work-dev-1 5432`) must both FAIL.
    Also confirm inside the shared netns that `2375` and `5432` are bound to `127.0.0.1` only: `docker compose exec dind-work-dev-1 netstat -ltn` (busybox `netstat`; the golden image has no `ss`).
