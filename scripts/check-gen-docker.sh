@@ -177,11 +177,12 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 &
   mutate rootlesskit_extra "$rkmsg" sed 's#"-p 127.0.0.1:2375:2375/tcp"#"-p 127.0.0.1:2375:2375/tcp -p 127.0.0.1:5432:5432/tcp"#'
   mutate rootlesskit_service_override "dind-beta-2 must set DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=-p 127.0.0.1:2375:2375/tcp (exactly)" ins dind-beta-2 '    environment: {FOO: bar}'
   mutate dockerd_ip "dind-alpha dockerd must set --ip 127.0.0.1" sed 's#"--ip", "127.0.0.1"#"--ip", "0.0.0.0"#'
-  mutate dockerd_eq_form "dind-alpha dockerd has a --host=/--ip= form or 0.0.0.0" sed 's#"--ip", "127.0.0.1", "--default#"--ip", "127.0.0.1", "--ip=0.0.0.0", "--default#'
+  mutate dockerd_eq_form "dind-alpha dockerd has a --host=/--ip=/--default-network-opt= form or 0.0.0.0" sed 's#"--ip", "127.0.0.1", "--default#"--ip", "127.0.0.1", "--ip=0.0.0.0", "--default#'
   dnmsg="dind-alpha dockerd must set --default-network-opt bridge=com.docker.network.bridge.host_binding_ipv4=127.0.0.1 (exactly once)"
   mutate dockerd_netopt_missing "$dnmsg" sed 's#, "--default-network-opt", "bridge=com.docker.network.bridge.host_binding_ipv4=127.0.0.1"##'
   mutate dockerd_netopt_all_ifaces "$dnmsg" sed 's#host_binding_ipv4=127.0.0.1"#host_binding_ipv4=0.0.0.0"#'
   mutate dockerd_netopt_extra "$dnmsg" sed '/^  command: \["dockerd"/s#\]$#, "--default-network-opt", "bridge=com.docker.network.bridge.host_binding_ipv4=0.0.0.0"]#'
+  mutate dockerd_netopt_eq_form "dind-alpha dockerd has a --host=/--ip=/--default-network-opt= form or 0.0.0.0" sed '/^  command: \["dockerd"/s#\]$#, "--default-network-opt=bridge=com.docker.network.bridge.host_binding_ipv4=127.0.0.2"]#'
   mutate dockerd_first "dind-alpha command must start with dockerd" sed 's#command: \["dockerd", #command: [#'
   mutate docker_host "orca-beta-2 must set DOCKER_HOST=tcp://127.0.0.1:2375" inblk orca-beta-2 '/DOCKER_HOST/d'
   mutate dind_mem_zero "dind-beta-2 must set a non-zero mem_limit" inblk dind-beta-2 's/mem_limit: 8g/mem_limit: 0/'

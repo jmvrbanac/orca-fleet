@@ -30,13 +30,23 @@ mkdir "$tmp/bin"; cat >"$tmp/bin/docker" <<'EOS'
 #!/bin/sh
 echo "$@" >>"$STUB_LOG"
 case "$1 $2" in
-  "compose config") printf 'ts-alpha\norca-alpha\ndind-alpha\nts-beta\norca-beta\n' ;;
-  "ps -a") printf 'id-ts-beta ts-beta\nid-orca-beta orca-beta\nid-dind-alpha dind-alpha\nid-dind-beta dind-beta\nid-run orca-work-run-1\n' ;;
+  "compose config") case "$*" in *--format*) printf '{"name":"orca-fleet"}\n' ;; *) printf 'ts-alpha\norca-alpha\ndind-alpha\nts-beta\norca-beta\n' ;; esac ;;
+  "ps -a")
+    [ -n "${STUB_PS_FAIL:-}" ] && exit 1
+    # Containers of THIS project and checkout only when BOTH labels are asked for; otherwise a foreign project's
+    # dind-gamma (same working dir, other project, or another checkout) leaks into the list.
+    case "$*" in
+      *"label=com.docker.compose.project=orca-fleet"*"label=com.docker.compose.project.working_dir="*) ;;
+      *) printf 'id-foreign dind-gamma\n' ;;
+    esac
+    printf 'id-ts-beta ts-beta\nid-orca-beta orca-beta\nid-dind-alpha dind-alpha\nid-dind-beta dind-beta\nid-run orca-work-run-1\n' ;;
 esac
 exit 0
 EOS
 chmod +x "$tmp/bin/docker"; export STUB_LOG="$tmp/orph.log"; : >"$STUB_LOG"
 chk "orphan: removes only dind-beta (no docker.env any more)" 'PATH="$tmp/bin:$PATH" "$repo/scripts/remove-dind-orphans.sh" >"$tmp/orph.out" 2>&1 && grep -qx "rm -f id-dind-beta" "$STUB_LOG" && [ "$(grep -c "^rm " "$STUB_LOG")" = 1 ] && grep -q "volume beta-docker is kept" "$tmp/orph.out"'
+chk "orphan: never removes a foreign project's dind (filters on project AND working dir)" '! grep -q "id-dind-gamma\|id-foreign" "$STUB_LOG" && grep -q "^ps -a .*label=com.docker.compose.project=orca-fleet" "$STUB_LOG" && grep -q "^ps -a .*label=com.docker.compose.project.working_dir=$repo" "$STUB_LOG"'
+chk "orphan: a failing docker ps is an error, not a silent no-op" '! STUB_PS_FAIL=1 PATH="$tmp/bin:$PATH" "$repo/scripts/remove-dind-orphans.sh" >"$tmp/orph2.out" 2>&1 && grep -q "docker ps failed" "$tmp/orph2.out"'
 chk "orphan: never removes volumes" '! grep -qE "volume|down|-v" "$STUB_LOG"'
 chk "up.sh runs the orphan removal before compose up" 'awk "/remove-dind-orphans/{r=NR} /exec docker compose up/{u=NR} END{exit !(r && u && r<u)}" "$repo/scripts/up.sh"'
 [ $fail = 0 ] && echo "check-update: OK"; exit $fail

@@ -113,8 +113,8 @@ for n in "${inst[@]}"; do
     || bad "$d must set DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS=$rkflags (exactly)"
   [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"--ip\") | \$c[.+1]] | join(\" \")")" = 127.0.0.1 ] \
     || bad "$d dockerd must set --ip 127.0.0.1"
-  qb ".services[\"$d\"].command | map(select(startswith(\"-H=\") or startswith(\"--host=\") or startswith(\"--ip=\") or contains(\"0.0.0.0\"))) | length==0" \
-    || bad "$d dockerd has a --host=/--ip= form or 0.0.0.0 (use -H $dhost --ip 127.0.0.1)"
+  qb ".services[\"$d\"].command | map(select(startswith(\"-H=\") or startswith(\"--host=\") or startswith(\"--ip=\") or startswith(\"--default-network-opt=\") or contains(\"0.0.0.0\"))) | length==0" \
+    || bad "$d dockerd has a --host=/--ip=/--default-network-opt= form or 0.0.0.0 (use the separate-argument forms)"
   # --ip only covers the default bridge; this sets the bind address for user-defined and compose networks.
   [ "$(q "[.services[\"$d\"].command as \$c | range(\$c|length) | select(\$c[.]==\"--default-network-opt\") | \$c[.+1]] | join(\" \")")" = "$netopt" ] \
     || bad "$d dockerd must set --default-network-opt $netopt (exactly once)"
