@@ -25,4 +25,18 @@ chk "docker fleet: no dind for an instance without docker.env" '! grep -q "dind-
 chk "never runs down" '! grep -v "^ *#" "$repo/scripts/update.sh" | grep -qE "compose down|down +(-v|--volumes)"'
 chk "--no-pull skips git pull" '! "$repo/scripts/update.sh" --dry-run --no-pull 2>&1 | grep -q "git pull"'
 chk "unknown option rejected" '! "$repo/scripts/update.sh" --bogus >/dev/null 2>&1'
+# --- I-2: up.sh/update.sh remove an orphaned dind-<name> (docker.env deleted); stub docker, nothing real runs ---
+mkdir "$tmp/bin"; cat >"$tmp/bin/docker" <<'EOS'
+#!/bin/sh
+echo "$@" >>"$STUB_LOG"
+case "$1 $2" in
+  "compose config") printf 'ts-alpha\norca-alpha\ndind-alpha\nts-beta\norca-beta\n' ;;
+  "ps -a") printf 'id-ts-beta ts-beta\nid-orca-beta orca-beta\nid-dind-alpha dind-alpha\nid-dind-beta dind-beta\nid-run orca-work-run-1\n' ;;
+esac
+exit 0
+EOS
+chmod +x "$tmp/bin/docker"; export STUB_LOG="$tmp/orph.log"; : >"$STUB_LOG"
+chk "orphan: removes only dind-beta (no docker.env any more)" 'PATH="$tmp/bin:$PATH" "$repo/scripts/remove-dind-orphans.sh" >"$tmp/orph.out" 2>&1 && grep -qx "rm -f id-dind-beta" "$STUB_LOG" && [ "$(grep -c "^rm " "$STUB_LOG")" = 1 ] && grep -q "volume beta-docker is kept" "$tmp/orph.out"'
+chk "orphan: never removes volumes" '! grep -qE "volume|down|-v" "$STUB_LOG"'
+chk "up.sh runs the orphan removal before compose up" 'awk "/remove-dind-orphans/{r=NR} /exec docker compose up/{u=NR} END{exit !(r && u && r<u)}" "$repo/scripts/up.sh"'
 [ $fail = 0 ] && echo "check-update: OK"; exit $fail
