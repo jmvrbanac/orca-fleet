@@ -73,6 +73,17 @@ if [ ! -r "$tmp/profiles" ]; then
   chk "docker missing: warns and passes" 'DOCKER_BIN=/nonexistent/docker pf && grep -qi "warn" "$tmp/pf"'
 fi
 chmod 600 "$tmp/profiles"
+# Real securityfs case: the file's mode says world-readable (-r true) but open() is refused for non-root.
+# A directory reproduces it: `[ -r ]` passes, reading fails. Must take the docker-probe path, never grep.
+mkdir "$tmp/profiles.d"; export APPARMOR_PROFILES_FILE="$tmp/profiles.d"
+export STUB_LOG="$tmp/docker.log"; : >"$STUB_LOG"
+STUB_DOCKER=ok; export STUB_DOCKER
+chk "mode-readable but unopenable profiles file, probe succeeds: passes, no grep error" 'pf && grep -q "apparmor=orca-fleet-dind" "$STUB_LOG" && ! grep -qi "permission denied\|grep:\|PREFLIGHT FAIL" "$tmp/pf"'
+STUB_DOCKER=missing
+chk "mode-readable but unopenable profiles file, probe says missing: fails naming the installer" '! pf && grep -q "scripts/setup-apparmor.sh" "$tmp/pf"'
+STUB_DOCKER=other
+chk "mode-readable but unopenable profiles file, probe inconclusive: warns and passes" 'pf && grep -qi "warn" "$tmp/pf"'
+export APPARMOR_PROFILES_FILE="$tmp/profiles"
 export APPARMOR_ENABLED_FILE="$tmp/nonexistent"
 chk "no AppArmor on the host (enabled file missing): passes" 'pf'
 

@@ -58,7 +58,9 @@ _fleet_apparmor_check() {
   local en="${APPARMOR_ENABLED_FILE:-/sys/module/apparmor/parameters/enabled}"
   local pr="${APPARMOR_PROFILES_FILE:-/sys/kernel/security/apparmor/profiles}"
   [ "$(cat "$en" 2>/dev/null)" = Y ] || return 0
-  if [ ! -r "$pr" ]; then
+  # `[ -r ]` is not enough: securityfs reports mode r--r--r-- but refuses open() to non-root, so try to read it.
+  local profiles
+  if ! profiles="$(cat "$pr" 2>/dev/null)"; then
     # Root-only profiles file: ask the docker daemon (runs as root) to start a throwaway container under the profile.
     local img="${ORCA_IMAGE:-orca-fleet/golden:latest}" dk="${DOCKER_BIN:-docker}" err
     if ! command -v "$dk" >/dev/null 2>&1; then
@@ -76,7 +78,7 @@ _fleet_apparmor_check() {
     echo "PREFLIGHT WARN: cannot read $pr (root-only) and the docker probe with image $img was inconclusive ($(printf '%s' "$err" | head -n1)), so could not verify the AppArmor profile orca-fleet-dind; run scripts/setup-apparmor.sh if the docker sidecar fails" >&2
     return 0
   fi
-  if ! grep -q '^orca-fleet-dind ' "$pr"; then
+  if ! printf '%s\n' "$profiles" | grep -q '^orca-fleet-dind '; then
     echo "PREFLIGHT FAIL: AppArmor profile orca-fleet-dind is not loaded but an instance has docker.env; run scripts/setup-apparmor.sh" >&2
     return 1
   fi
