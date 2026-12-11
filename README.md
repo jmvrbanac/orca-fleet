@@ -3,8 +3,10 @@
 Unofficial fleet manager for [Orca](https://onorca.dev): isolated `orca serve` instances in Docker, each behind its own Tailscale sidecar.
 
 > **Unofficial, use at your own risk.** This project is not affiliated with or endorsed by Orca
-> (onorca.dev), Anthropic or Tailscale. It downloads their software at build time, under their own
-> terms; nothing of theirs is redistributed here. Licensed under [Apache 2.0](LICENSE).
+> (onorca.dev), Anthropic or Tailscale. The image downloads their software from their official release
+> channels at build time, under their own terms. The repository contains none of it; the published image
+> on GHCR does (Orca and the Claude CLI), so check their terms before reusing that image. Licensed under
+> [Apache 2.0](LICENSE).
 >
 > **Read before deploying:** the prod approval gate is *agent behavior*, not a network-enforced
 > control. A mistake or prompt injection could bypass it, so keep the prod instance's credentials
@@ -29,7 +31,7 @@ your explicit `approve` before acting on a handoff.
 2. `scripts/setup-secrets.sh` creates the host secrets layout in `/etc/orca-fleet` (use `--dry-run` to preview), then fill in what it lists: [docs/host-secrets.md](docs/host-secrets.md)
 3. Apply the tailnet policy: [docs/acl.md](docs/acl.md)
 4. Run the offline checks: `scripts/check-all.sh`
-5. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`). On first run it generates `compose.yaml` and builds the base image from `image/` if it is missing, which downloads Orca and the Claude CLI directly from their publishers.
+5. Start the fleet: `scripts/up.sh -d` (never `docker compose down -v`). On first run it generates `compose.yaml` and pulls the published image (`ghcr.io/jmvrbanac/orca-fleet`, amd64 and arm64) if it is missing. Set `ORCA_IMAGE_SOURCE=local` in `.env` to build it from `image/` instead ([docs/upgrade.md](docs/upgrade.md)).
 
 ## Docs
 
@@ -52,8 +54,8 @@ AppArmor profile (`scripts/setup-apparmor.sh`) and is not recommended for prod i
 ## Updating
 
 `scripts/update.sh` pulls the latest repo (`git pull --ff-only`), runs the offline checks, regenerates
-`compose.yaml`, refreshes the sidecar images, rebuilds your image on fresh base layers, runs
-`check-image.sh`, and recreates the containers. Instance state lives in volumes and is kept. Use
+`compose.yaml`, refreshes the sidecar images, pulls the latest published image (or rebuilds it with
+`ORCA_IMAGE_SOURCE=local`), runs `check-image.sh`, and recreates the containers. Instance state lives in volumes and is kept. Use
 `--dry-run` to see the steps and `--no-pull` if you already updated the checkout. Never use
 `docker compose down -v`.
 

@@ -15,6 +15,26 @@ _fleet_mode() { stat -c '%a' "$1"; }
 _fleet_owner() { stat -c '%u' "$1"; }
 _fleet_uid() { echo "${FLEET_UID:-1000}"; }
 
+# _fleet_blocked <path>: prints the first parent directory of <path> that exists but this user cannot enter, if any.
+# Without it a 700 directory owned by another user makes every file under it look "missing".
+_fleet_blocked() {
+  local p; p="$(dirname "$1")"
+  while [ "$p" != / ] && [ "$p" != . ]; do
+    if [ -d "$p" ] && [ ! -x "$p" ]; then echo "$p"; return 0; fi
+    p="$(dirname "$p")"
+  done
+  return 1
+}
+# _fleet_gone <path> <what>: reports a path that does not exist, or one hidden behind a directory we cannot enter.
+_fleet_gone() {
+  local b
+  if b="$(_fleet_blocked "$1")"; then
+    echo "PREFLIGHT FAIL: cannot look at $2 $1: no permission to enter $b (owner $(stat -c '%U' "$b"), mode $(_fleet_mode "$b")). Run preflight as the user that owns it, or: sudo chown -R \$(id -un) $b" >&2
+  else
+    echo "PREFLIGHT FAIL: missing secret $2 $1" >&2
+  fi
+}
+
 # fleet_preflight <secrets-root> <instance>...  -> 0 if all secrets exist with correct modes
 fleet_preflight() {
   local root="$1"; shift
@@ -22,7 +42,7 @@ fleet_preflight() {
   for name in "$@"; do
     for f in ts.env tokens.env; do
       if [ ! -e "$root/$name/$f" ]; then
-        echo "PREFLIGHT FAIL: missing secret file $root/$name/$f" >&2; rc=1
+        _fleet_gone "$root/$name/$f" file; rc=1
       elif [ ! -f "$root/$name/$f" ] || [ ! -r "$root/$name/$f" ]; then
         echo "PREFLIGHT FAIL: cannot read secret file $root/$name/$f (permission? it must be a regular file readable by the user running compose)" >&2; rc=1
       elif [ "$(_fleet_mode "$root/$name/$f")" != 600 ]; then
@@ -30,7 +50,7 @@ fleet_preflight() {
       fi
     done
     if [ ! -e "$root/$name/ssh" ]; then
-      echo "PREFLIGHT FAIL: missing secret directory $root/$name/ssh" >&2; rc=1
+      _fleet_gone "$root/$name/ssh" directory; rc=1
     elif [ ! -d "$root/$name/ssh" ] || [ ! -r "$root/$name/ssh" ] || [ ! -x "$root/$name/ssh" ]; then
       echo "PREFLIGHT FAIL: cannot read secret directory $root/$name/ssh (permission?)" >&2; rc=1
     else
