@@ -3,6 +3,9 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -14,3 +17,35 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y jq
       - name: Offline checks
         run: bash scripts/check-all.sh
+
+  # Builds the image and runs the image checks that offline-checks skips (no image there).
+  # Only when the image or its checks change, plus weekly to catch upstream base-image drift.
+  image-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Detect image changes
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo run=1 >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then git fetch --no-tags --depth=1 origin "$base" 2>/dev/null || true; fi
+          if git cat-file -e "$base^{commit}" 2>/dev/null && ! git diff --name-only "$base" HEAD | grep -qE '^(image/|scripts/(check-image|check-volumes|ensure-image)\.sh|\.github/workflows/)'; then
+            echo run=0 >> "$GITHUB_OUTPUT"
+          else
+            echo run=1 >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install tools
+        if: steps.changed.outputs.run == '1'
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - name: Build image
+        if: steps.changed.outputs.run == '1'
+        run: bash scripts/ensure-image.sh --rebuild
+      - name: Check image
+        if: steps.changed.outputs.run == '1'
+        run: bash scripts/check-image.sh orca-fleet/golden:latest
+      - name: Check volumes
+        if: steps.changed.outputs.run == '1'
+        run: bash scripts/check-volumes.sh orca-fleet/golden:latest
