@@ -133,5 +133,9 @@ Always start the fleet through `scripts/up.sh`.
 6. Pairing: in the Orca IDE (Settings, Remote Orca Servers) pair with the printed link for
    `ts-<name>` (from a device allowed by the ACL); the server's logs show the link
    (`docker compose logs orca-<name>`). Pairing codes are read from the container logs, so they
-   persist in the Docker log driver's files on the host; each start retires the previous unused
-   code. Treat the logs as sensitive and pair from the latest start.
+   persist in the Docker log driver's files on the host. Treat the logs as sensitive.
+   To get a new link without restarting (a restart can print the same code again, and a used or replaced link
+   shows "no longer valid"): `docker compose exec orca-<name> orca-ide pair --address ts-<name> --rotate`.
+   `--address` is the host the client dials (the sidecar's tailnet name); without it Orca picks a Docker-internal address.
+   `--rotate` replaces the unused link; devices that already paired keep their access. `orca-ide pair devices` lists
+   paired devices and `orca-ide pair revoke <id>` removes one.
