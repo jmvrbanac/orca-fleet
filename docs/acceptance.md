@@ -154,7 +154,7 @@ Expected: steps 3 and 5 as stated, step 4 empty of `hello`, step 8 unchanged. St
 
 | Date | Who | Result | Notes |
 |------|-----|--------|-------|
-| | | | |
+| 2026-12-11 | John / Claude | Steps 1-5, 7, 8 pass; step 6 not run | `bash -ic` lists the alias, `bash -c` does not, write to the mount fails read-only, edit + recreate shows new content, `orca-personal` config identical before/after and has no `/etc/orca`. Orca-IDE terminal and Claude-spawned shell: unverified. |
 
 ## Static checks (verified offline in this change)
 
