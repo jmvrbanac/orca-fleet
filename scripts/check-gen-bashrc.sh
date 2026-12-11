@@ -60,4 +60,44 @@ else
   echo "SKIP: valid_yaml (docker compose not installed)"
 fi
 
+# check_fleet_*: scripts/check-fleet.sh guards on the bashrc_extra mount (docker compose config only; never
+# starts anything; throwaway project name; AppArmor preflight off via a fixture file). Mutation tests copy the
+# generated compose, break one property and expect check-fleet to FAIL with that property's message.
+# (A dind-* fixture is skipped: the non-orca rule is generic and covered via ts-alpha.)
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  fc="$tmp/fc"; mkfleet "$fc" "${fleet_std[@]}"; echo "alias ll='ls -l'" >"$fc/instances/alpha/bashrc_extra"
+  sc="$tmp/sc"; for n in alpha beta-2 gamma; do
+    mkdir -p "$sc/$n/ssh"; chmod 700 "$sc/$n/ssh"; echo "TS_AUTHKEY=tskey-fake" >"$sc/$n/ts.env"; echo "X=fake" >"$sc/$n/tokens.env"
+    echo fake >"$sc/$n/ssh/id_fake"; chmod 600 "$sc/$n/ts.env" "$sc/$n/tokens.env" "$sc/$n/ssh/id_fake"; done
+  echo N >"$tmp/aa-off"
+  cf() {
+    if [ $# -gt 0 ]; then set -- env COMPOSE_FILE="$1"; else set -- env; fi
+    "$@" FLEET_DIR="$fc" FLEET_SECRETS_DIR="$sc" FLEET_UID="$(id -u)" APPARMOR_ENABLED_FILE="$tmp/aa-off" \
+      COMPOSE_PROJECT_NAME=orca-gen-bashrc-check "$repo/scripts/check-fleet.sh" >"$tmp/cf.out" 2>&1
+  }
+  chk "check_fleet_bashrc_fleet_passes" 'cf || { cat "$tmp/cf.out" >&2; false; }'
+  base="$tmp/base.yaml"; "$gen" --fleet "$fc" --out "$base" 2>/dev/null
+  chk "check_fleet_bashrc_fleet_passes: generated copy" 'cf "$base" || { cat "$tmp/cf.out" >&2; false; }'
+  mutate() {
+    local label="$1" msg="$2"; shift 2
+    "$@" <"$base" >"$tmp/mut.yaml"
+    if cmp -s "$base" "$tmp/mut.yaml"; then echo "FAIL: check_fleet_mutation $label: mutation changed nothing" >&2; fail=1; return; fi
+    if cf "$tmp/mut.yaml"; then echo "FAIL: check_fleet_mutation $label: check-fleet passed" >&2; fail=1
+    elif ! grep -qF -- "$msg" "$tmp/cf.out"; then echo "FAIL: check_fleet_mutation $label: no '$msg' in:" >&2; sed 's/^/    /' "$tmp/cf.out" >&2; fail=1; fi
+  }
+  inblk() { sed "/^  $1:\$/,/^\$/{$2}"; }
+  mline="      - $fc/instances/alpha/bashrc_extra:/etc/orca/bashrc_extra"
+  mutate bashrc_writable "orca-alpha /etc/orca/bashrc_extra not mounted :ro" inblk orca-alpha 's#/etc/orca/bashrc_extra:ro#/etc/orca/bashrc_extra#'
+  mutate bashrc_on_ts "ts-alpha mounts /etc/orca/bashrc_extra but is not an orca-* service" inblk ts-alpha "0,/^    volumes:/s#^    volumes:.*#&\n$mline:ro#"
+  mexp="must be mounted exactly once from instances/"
+  # compose collapses an identical duplicate mount and lets a later same-target entry win silently, so "twice"
+  # is exercised as a second entry with another source: the resolved config then names the wrong file.
+  mutate bashrc_duplicate_target "orca-alpha /etc/orca/bashrc_extra $mexp""alpha/bashrc_extra" inblk orca-alpha "s#^$mline:ro\$#&\n      - $fc/instances/alpha/bashrc_extra.dup:/etc/orca/bashrc_extra:ro#"
+  mutate bashrc_wrong_source "orca-alpha /etc/orca/bashrc_extra $mexp""alpha/bashrc_extra" inblk orca-alpha 's#/instances/alpha/bashrc_extra:#/instances/beta-2/bashrc_extra:#'
+  mutate bashrc_missing_mount "orca-alpha /etc/orca/bashrc_extra $mexp""alpha/bashrc_extra" inblk orca-alpha '/bashrc_extra/d'
+  mutate bashrc_without_file "orca-beta-2 /etc/orca/bashrc_extra $mexp""beta-2/bashrc_extra" inblk orca-beta-2 's#^      - .*/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro$#&\n      - '"$fc"'/instances/beta-2/bashrc_extra:/etc/orca/bashrc_extra:ro#'
+else
+  echo "SKIP: check_fleet_* (docker compose or jq not installed)"
+fi
+
 [ $fail = 0 ] && echo "check-gen-bashrc: OK"; exit $fail

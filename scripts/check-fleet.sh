@@ -74,6 +74,18 @@ for s in $orcas; do
   qb ".services[\"$s\"].volumes | map(select(.type==\"bind\")) | all(.read_only==true)" || bad "$s has a bind mount that is not read-only"
   qb ".services[\"$s\"].volumes | map(select(.target==\"/home/orca/.ssh\" and .read_only==true)) | length==1" || bad "$s .ssh not mounted :ro"
   qb ".services[\"$s\"].volumes | map(select(.target==\"/home/orca/.claude/CLAUDE.md\" and .read_only==true)) | length==1" || bad "$s CLAUDE.md not mounted :ro"
+  # Optional instances/<n>/bashrc_extra: mounted iff the file exists, exactly once, :ro, from this instance's own file
+  bx='(.volumes // []) | map(select(.target=="/etc/orca/bashrc_extra"))'
+  nb=$(q ".services[\"$s\"] | $bx | length")
+  if [ "$nb" != 0 ] && ! qb ".services[\"$s\"] | $bx | all(.read_only==true)"; then bad "$s /etc/orca/bashrc_extra not mounted :ro"; fi
+  if [ -f "$FLEET/instances/$n/bashrc_extra" ]; then wantb=1; else wantb=0; fi
+  if [ "$nb" != "$wantb" ] || { [ "$nb" = 1 ] && ! qb ".services[\"$s\"] | $bx | all(.source | endswith(\"/instances/$n/bashrc_extra\"))"; }; then
+    bad "$s /etc/orca/bashrc_extra must be mounted exactly once from instances/$n/bashrc_extra (and only when that file exists)"
+  fi
+done
+# bashrc_extra belongs on orca-* services only (sidecars included in the check)
+for s in $(q '.services | keys[] | select(startswith("orca-") | not)'); do
+  qb ".services[\"$s\"] | (.volumes // []) | map(select(.target==\"/etc/orca/bashrc_extra\")) | length==0" || bad "$s mounts /etc/orca/bashrc_extra but is not an orca-* service"
 done
 # Instances must not share volumes
 dup=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.volumes[] | select(.type=="volume") | .source] | group_by(.) | map(select(length>1)) | length')
@@ -156,7 +168,7 @@ done
 secret_re='(\.(env|key|pem)$|(^|/)id_[^/]*$|(^|/)known_hosts$|(^|/)compose\.override\.ya?ml$|(^|/)docker-compose\.override\.ya?ml$)'
 if git ls-files | grep -vE '^examples/instances/[^/]+/(tailscale|docker)\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
 if git ls-files fleet compose.yaml | grep . >/dev/null; then bad "fleet/ or generated compose.yaml is tracked by git (they are git-ignored on purpose)"; fi
-if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env ! -name docker.env.example | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
+if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env ! -name docker.env.example ! -name bashrc_extra | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
 # instances/<n>/docker.env is non-secret: only the sidecar limits (and comments) allowed
 for f in "$FLEET"/instances/*/docker.env; do
   [ -f "$f" ] || continue
