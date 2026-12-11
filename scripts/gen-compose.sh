@@ -24,6 +24,10 @@ for n in "${names[@]}"; do
   [[ "$n" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "gen-compose: bad instance name '$n' (use lowercase letters, digits, hyphens)" >&2; exit 1; }
   [ -f "$fleet/instances/$n/tailscale.env" ] && [ -f "$fleet/instances/$n/CLAUDE.md" ] \
     || { echo "gen-compose: instances/$n needs CLAUDE.md and tailscale.env" >&2; exit 1; }
+  # Optional bashrc_extra: when present (even as a dangling symlink) it must resolve to a regular file.
+  if [ -e "$fleet/instances/$n/bashrc_extra" ] || [ -L "$fleet/instances/$n/bashrc_extra" ]; then
+    [ -f "$fleet/instances/$n/bashrc_extra" ] || { echo "gen-compose: instances/$n/bashrc_extra must be a regular file" >&2; exit 1; }
+  fi
 done
 
 # Opt-in Docker sidecar: instances/<name>/docker.env (may be empty). Strict parser: KEY=value lines,
@@ -101,8 +105,11 @@ EOT
       - $n-worktrees:/home/orca/worktrees
       - \${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/$n/ssh:/home/orca/.ssh:ro
       - $ref/instances/$n/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro
-
 EOT
+  [ -f "$fleet/instances/$n/bashrc_extra" ] && cat >>"$tmp" <<EOT
+      - $ref/instances/$n/bashrc_extra:/etc/orca/bashrc_extra:ro
+EOT
+  echo >>"$tmp"
   [ -n "${dmem[$n]:-}" ] || continue
   case "$tags" in *prod*) echo "gen-compose: WARNING: instance $n (${tags}) is a prod instance with Docker enabled (docker.env); dind-$n is a privileged sidecar" >&2 ;; esac
   cat >>"$tmp" <<EOT
