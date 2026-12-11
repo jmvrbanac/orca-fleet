@@ -35,7 +35,7 @@ mounted read-only at `/etc/orca/bashrc_extra` in `orca-<name>` only, and sourced
 ```
 alias gs='git status -sb'
 export PATH="$HOME/bin:$PATH"
-PS1='[work-dev-1] \w \$ '
+export EDITOR=vim
 ```
 
 Instances without the file are generated exactly as before. If the path exists but is not a regular
@@ -43,8 +43,12 @@ file, `gen-compose` fails with `instances/<n>/bashrc_extra must be a regular fil
 
 Limits:
 
-- Interactive bash shells only: terminals you open yourself (for example `docker compose exec orca-<n> bash`). Not `bash -c` and not
-  scripts or commands the agent spawns.
+- Interactive bash shells only: terminals you open yourself (for example `docker compose exec orca-<n> bash`). Not `bash -c`,
+  and not scripts. Shells the agent spawns are unverified (see the last limit).
+- It is sourced from `/etc/bash.bashrc`, which bash reads *before* `~/.bashrc`. Anything the stock `~/.bashrc` in the home
+  volume also sets (`PS1`, `HISTSIZE`, `HISTCONTROL`, `alias ls=...`) is overridden by it, so use this file for new aliases,
+  functions, `PATH` and environment variables, not for those.
+- Do not symlink it: the mount follows the link, so a link to another file mounts that file's content into the container.
 - It runs in the agent's shell, so it must hold no secrets. Environment variables the agent needs belong
   in `tokens.env` (see the git identity section in [host-secrets.md](host-secrets.md)).
 - The container user (uid 1000) must be able to read it. The default mode 0644 is fine; a 0600 file owned
@@ -57,7 +61,8 @@ Limits:
 - Unverified until [acceptance](acceptance.md) 6.6: whether Orca's own terminals (opened from the IDE) and
   the shells Claude spawns load the file. Please report what you see.
 
-Rollback: delete the file and run `scripts/up.sh -d`.
+Rollback: delete the file and run `scripts/up.sh -d` straight away. If the container restarts in between (for example a host
+reboot), Docker can create a root-owned directory at the missing path, and `gen-compose` then refuses until you `sudo rm -r` it.
 
 ## Notes
 

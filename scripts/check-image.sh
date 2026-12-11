@@ -88,7 +88,7 @@ else
 fi
 
 # 7. Optional per-instance shell file (spec: instance-shell-customization).
-if scan 'grep -q "/etc/orca/bashrc_extra" /etc/bash.bashrc && echo OK'; then
+if scan 'grep -q "^if \[ -r /etc/orca/bashrc_extra \]; then \. /etc/orca/bashrc_extra; fi\$" /etc/bash.bashrc && echo OK'; then
   [ "$scan_out" = "OK" ] || bad "bash.bashrc does not source /etc/orca/bashrc_extra"
 else
   bad "scan 7 (bashrc hook) did not complete"
