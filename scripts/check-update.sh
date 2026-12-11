@@ -6,7 +6,7 @@ fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 out="$("$repo/scripts/update.sh" --dry-run 2>&1)"
 chk "dry run exits 0" '"$repo/scripts/update.sh" --dry-run >/dev/null 2>&1'
 order="$(grep '^==>' <<<"$out" | sed 's/==> //' | tr '\n' '|')"
-chk "steps in order" '[ "$order" = "git pull --ff-only|offline checks|generate compose.yaml|refresh sidecar images|rebuild image (fresh base layers)|check image has no baked-in secrets or state|recreate containers (volumes kept)|" ]'
+chk "steps in order" '[ "$order" = "git pull --ff-only|offline checks|generate compose.yaml|refresh sidecar images|rebuild image (fresh base layers)|check image has no baked-in secrets or state|check image volumes and mountpoints|recreate containers (volumes kept)|" ]'
 . "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
 # Expected sidecars derived from the fleet: ts-<name> for every instance, dind-<name> when it has docker.env
 sidecars() { local d n w=""; for d in "$1"/instances/*/; do [ -d "$d" ] || continue; n="$(basename "$d")"
@@ -25,6 +25,9 @@ chk "docker fleet: no dind for an instance without docker.env" '! grep -q "dind-
 chk "never runs down" '! grep -v "^ *#" "$repo/scripts/update.sh" | grep -qE "compose down|down +(-v|--volumes)"'
 chk "--no-pull skips git pull" '! "$repo/scripts/update.sh" --dry-run --no-pull 2>&1 | grep -q "git pull"'
 chk "unknown option rejected" '! "$repo/scripts/update.sh" --bogus >/dev/null 2>&1'
+# A stale image must not block update.sh's own rebuild: the offline step skips image checks, check-all honours that.
+chk "offline checks skip the (stale) image checks" 'grep -qF "(dry run) env FLEET_DIR=" <<<"$out" && grep -F "(dry run) env FLEET_DIR=" <<<"$out" | grep -qF "CHECK_ALL_SKIP_IMAGE=1 scripts/check-all.sh"'
+chk "check-all honours CHECK_ALL_SKIP_IMAGE=1 before running the image checks" 'awk "/CHECK_ALL_SKIP_IMAGE/{s=NR} /run \"check-image.sh\"/{r=NR} END{exit !(s && r && s<r)}" "$repo/scripts/check-all.sh"'
 # --- I-2: up.sh/update.sh remove an orphaned dind-<name> (docker.env deleted); stub docker, nothing real runs ---
 mkdir "$tmp/bin"; cat >"$tmp/bin/docker" <<'EOS'
 #!/bin/sh

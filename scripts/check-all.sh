@@ -4,7 +4,9 @@
 # Checks your fleet/ if it exists, else examples/ (set FLEET_DIR to choose).
 # Exits non-zero if any check fails. Needs no tailnet, no root, no /etc/orca-fleet, no running fleet.
 # check-fleet.sh runs against a throwaway fixture secrets dir (fake values, current uid as FLEET_UID).
-# Image checks run only when docker is available and $ORCA_IMAGE (default orca-fleet/golden:latest) exists.
+# Image checks run only when docker is available and $ORCA_IMAGE (default orca-fleet/golden:latest) exists,
+# and not when CHECK_ALL_SKIP_IMAGE=1 (update.sh sets it: it checks the image AFTER rebuilding it, and a stale image
+# must not block the very rebuild that would fix it).
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo" || exit 1
@@ -55,7 +57,10 @@ else
   run "check-fleet.sh (fixture secrets)" env FLEET_UID="$(id -u)" FLEET_SECRETS_DIR="$fx" "$repo/scripts/check-fleet.sh"
 fi
 
-if ! command -v docker >/dev/null 2>&1; then
+if [ "${CHECK_ALL_SKIP_IMAGE:-}" = 1 ]; then
+  skipped "check-image.sh" "CHECK_ALL_SKIP_IMAGE=1 (checked after the rebuild)"
+  skipped "check-volumes.sh" "CHECK_ALL_SKIP_IMAGE=1 (checked after the rebuild)"
+elif ! command -v docker >/dev/null 2>&1; then
   skipped "check-image.sh" "docker not installed"
   skipped "check-volumes.sh" "docker not installed"
 elif ! docker image inspect "$img" >/dev/null 2>&1; then

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Update the fleet to the latest repo version and image, keeping every instance's state.
 #   scripts/update.sh [--no-pull] [--dry-run]
-# Steps: git pull --ff-only; offline checks; refresh sidecar images (ts-, plus dind- for Docker instances);
+# Steps: git pull --ff-only; offline checks (image checks run after the rebuild instead); refresh sidecar images (ts-, plus dind- for Docker instances);
 # rebuild the base (and your custom image) with fresh debian layers; check-image.sh; recreate the containers.
 # State lives in named volumes and survives recreation. This script never runs `down -v`.
 # --no-pull  skip git pull (you already updated the checkout)
@@ -48,7 +48,7 @@ if [ "$dry" = 0 ] && [ -f fleet/.init-from ]; then
 fi
 if [ "$dry" = 1 ]; then resolve_fleet_dir || exit 1; else require_real_fleet || exit 1; fi
 
-step "offline checks" env FLEET_DIR="$FLEET" scripts/check-all.sh
+step "offline checks" env FLEET_DIR="$FLEET" CHECK_ALL_SKIP_IMAGE=1 scripts/check-all.sh
 step "generate compose.yaml" scripts/gen-compose.sh --fleet "$FLEET" --out "$(if [ "$dry" = 1 ]; then echo /dev/null; else echo "$repo/compose.yaml"; fi)"
 # Sidecars: ts-<name> for every instance, plus the Docker sidecar dind-<name> where instances/<name>/docker.env exists.
 sidecars=""; for d in "$FLEET"/instances/*/; do
@@ -60,6 +60,7 @@ step "refresh sidecar images" docker compose pull $sidecars
 step "rebuild image (fresh base layers)" scripts/ensure-image.sh --rebuild
 if [ "$dry" = 1 ]; then img="<resolved image>"; else img="$(scripts/ensure-image.sh --print-image)"; fi
 step "check image has no baked-in secrets or state" scripts/check-image.sh "$img"
+step "check image volumes and mountpoints" scripts/check-volumes.sh "$img"
 # orca-<name> depends_on dind-<name> (service_healthy; check-fleet.sh asserts it), so compose recreates
 # dind-<name> and waits for its daemon before it recreates orca-<name>. <name>-docker keeps the inner state.
 step "recreate containers (volumes kept)" env FLEET_DIR="$FLEET" scripts/up.sh -d --force-recreate
