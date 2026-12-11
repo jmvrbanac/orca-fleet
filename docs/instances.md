@@ -60,8 +60,8 @@ Limits:
 - The image must be rebuilt once to carry the hook: `scripts/update.sh` or `scripts/ensure-image.sh --rebuild`.
 - The mount is read-only; the container cannot rewrite the file. A failing command in it affects only the
   shell that sources it.
-- Unverified until [acceptance](acceptance.md) 6.6: whether Orca's own terminals (opened from the IDE) and
-  the shells Claude spawns load the file. Please report what you see.
+- Terminals opened from the Orca IDE load the file (confirmed on `work`, see [acceptance](acceptance.md) 6.6). Shells the
+  agent itself spawns are unverified.
 
 Rollback: delete the file and run `scripts/up.sh -d` straight away. If the container restarts in between (for example a host
 reboot), Docker can create a root-owned directory at the missing path, and `gen-compose` then refuses until you `sudo rm -r` it.

@@ -143,7 +143,7 @@ Steps:
 4. `docker compose exec orca-work-dev-1 bash -c 'alias'` does not.
 5. `docker compose exec orca-work-dev-1 sh -c 'echo x >> /etc/orca/bashrc_extra'` fails (read-only file system).
 6. Open a terminal from the Orca IDE on that instance and run `alias`. Record whether it shows `hello`.
-   Also check a shell Claude spawns (ask it to run `alias`). Both are unverified; record which load the file.
+   Also check a shell Claude spawns (ask it to run `alias`). Record which load the file (Orca IDE terminal: loads it, confirmed 2026-12-11; Claude-spawned shell: still unverified).
 7. Edit the file, `docker compose up -d --force-recreate orca-work-dev-1`, and confirm the new content is seen.
 8. `<other>` has no `/etc/orca/bashrc_extra`, its interactive shells print no error, and after
    `scripts/update.sh` its services, volumes and environment are unchanged. Compare: snapshot
@@ -154,7 +154,7 @@ Expected: steps 3 and 5 as stated, step 4 empty of `hello`, step 8 unchanged. St
 
 | Date | Who | Result | Notes |
 |------|-----|--------|-------|
-| 2026-12-11 | John / Claude | Steps 1-5, 7, 8 pass; step 6 not run | `bash -ic` lists the alias, `bash -c` does not, write to the mount fails read-only, edit + recreate shows new content, `orca-personal` config identical before/after and has no `/etc/orca`. Orca-IDE terminal and Claude-spawned shell: unverified. |
+| 2026-12-11 | John / Claude | Steps 1-5, 7, 8 pass; step 6: Orca IDE terminal loads the file, Claude-spawned shell not checked | `bash -ic` lists the alias, `bash -c` does not, write to the mount fails read-only, edit + recreate shows new content, `orca-personal` config identical before/after and has no `/etc/orca`. Claude-spawned shell: unverified. |
 
 ## Static checks (verified offline in this change)
 
