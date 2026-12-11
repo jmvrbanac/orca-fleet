@@ -1,6 +1,7 @@
 name: publish-image
-# Builds the golden image, runs the image checks on it, and only then pushes it to GHCR.
-# Runs when the image changes on master, weekly (fresh base layers), or by hand.
+# Builds the golden image natively on amd64 and arm64 runners, runs the image checks on each, and only then
+# pushes them to GHCR as one multi-arch tag. Runs when the image changes on master, weekly (fresh base
+# layers), or by hand.
 on:
   push:
     branches: [master]
@@ -15,8 +16,16 @@ concurrency:
   group: publish-image
   cancel-in-progress: false
 jobs:
-  publish:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
@@ -29,7 +38,26 @@ jobs:
         run: bash scripts/check-image.sh orca-fleet/golden:latest
       - name: Check volumes
         run: bash scripts/check-volumes.sh orca-fleet/golden:latest
-      - name: Push
+      - name: Push (per-architecture tag)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          repo="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
+          dest="ghcr.io/${repo}:sha-${GITHUB_SHA::7}-${ARCH}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          # Label after the checks so the source link is attached without changing what was tested.
+          printf 'FROM orca-fleet/golden:latest\nLABEL org.opencontainers.image.source="https://github.com/%s"\n' "$repo" \
+            | docker build -t "$dest" -
+          docker push "$dest"
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the multi-arch tags
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -38,10 +66,9 @@ jobs:
           set -eu
           repo="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
           dest="ghcr.io/${repo}"
+          sha="sha-${GITHUB_SHA::7}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          # Label after the checks so the source link is attached without changing what was tested.
-          printf 'FROM orca-fleet/golden:latest\nLABEL org.opencontainers.image.source="https://github.com/%s"\n' "$repo" \
-            | docker build -t "$dest:latest" -
-          docker tag "$dest:latest" "$dest:$(date -u +%Y%m%d)"
-          docker tag "$dest:latest" "$dest:sha-${GITHUB_SHA::7}"
-          for t in latest "$(date -u +%Y%m%d)" "sha-${GITHUB_SHA::7}"; do docker push "$dest:$t"; done
+          for t in latest "$(date -u +%Y%m%d)" "$sha"; do
+            docker buildx imagetools create -t "$dest:$t" "$dest:$sha-amd64" "$dest:$sha-arm64"
+          done
+          docker buildx imagetools inspect "$dest:latest"

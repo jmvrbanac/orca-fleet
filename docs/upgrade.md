@@ -63,15 +63,14 @@ secrets and per-instance state; run `scripts/check-image.sh my-fleet:latest` aft
 ## Prebuilt image (default)
 
 The `publish-image` workflow builds the image, runs `check-image.sh` and `check-volumes.sh` on it, and only then pushes it to
-`ghcr.io/jmvrbanac/orca-fleet` (tags `latest`, `YYYYMMDD`, `sha-<commit>`; linux/amd64). It runs when `image/` changes on
+`ghcr.io/jmvrbanac/orca-fleet` (tags `latest`, `YYYYMMDD`, `sha-<commit>`; linux/amd64 and linux/arm64, built natively and checked on each). It runs when `image/` changes on
 `master`, weekly, and on demand.
 
 `scripts/ensure-image.sh` and `scripts/update.sh` pull `ghcr.io/jmvrbanac/orca-fleet:latest` by default, tag it as
 `orca-fleet/golden:latest`, and run the same `check-image.sh` before recreating containers. A failed pull stops with an
 error; it never silently builds locally. A custom image (`ORCA_IMAGE`, see above) is still built `FROM` that base.
 
-To build from `image/Dockerfile` in your checkout instead (after editing `image/`, offline, or on a host the published
-architecture does not cover), put this in `.env` in the repo root or export it:
+To build from `image/Dockerfile` in your checkout instead (after editing `image/` or when offline), put this in `.env` in the repo root or export it:
 
 ```
 ORCA_IMAGE_SOURCE=local
