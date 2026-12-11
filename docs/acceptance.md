@@ -139,14 +139,16 @@ Steps:
 
 1. Rebuild the image once: `scripts/update.sh` (or `scripts/ensure-image.sh --rebuild`).
 2. `echo "alias hello='echo hi'" > fleet/instances/work-dev-1/bashrc_extra`, then `scripts/up.sh -d`.
-3. `docker compose exec orca-work-dev-1 bash -ic 'alias'` lists `hello`.
+3. `docker compose exec orca-work-dev-1 bash -ic 'alias'` lists `hello`. (Without a TTY, `bash -ic` prints harmless "no job control" warnings on stderr.)
 4. `docker compose exec orca-work-dev-1 bash -c 'alias'` does not.
 5. `docker compose exec orca-work-dev-1 sh -c 'echo x >> /etc/orca/bashrc_extra'` fails (read-only file system).
 6. Open a terminal from the Orca IDE on that instance and run `alias`. Record whether it shows `hello`.
    Also check a shell Claude spawns (ask it to run `alias`). Both are unverified; record which load the file.
 7. Edit the file, `docker compose up -d --force-recreate orca-work-dev-1`, and confirm the new content is seen.
 8. `<other>` has no `/etc/orca/bashrc_extra`, its interactive shells print no error, and after
-   `scripts/update.sh` its services, volumes and environment are unchanged.
+   `scripts/update.sh` its services, volumes and environment are unchanged. Compare: snapshot
+   `docker compose config --no-env-resolution --format json | jq -S '.services["orca-<other>"]'` (and its
+   volumes) before and after `scripts/update.sh`, then diff the two.
 
 Expected: steps 3 and 5 as stated, step 4 empty of `hello`, step 8 unchanged. Step 6 is the open question.
 

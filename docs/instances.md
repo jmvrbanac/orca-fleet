@@ -4,7 +4,7 @@ Your fleet config lives in `fleet/` (git-ignored; create it with `scripts/init-f
 `examples/`). Each directory under `fleet/instances/` is one Orca instance. It holds only non-secret
 config: `CLAUDE.md` (mounted read-only at `/home/orca/.claude/CLAUDE.md`) and `tailscale.env` (one line,
 `TS_EXTRA_ARGS=--advertise-tags=tag:...`, read by the instance's sidecar). An instance may also have an optional `docker.env` (non-secret `DIND_MEM_LIMIT` / `DIND_CPUS`, may be empty) that
-turns on its Docker sidecar; see [docker.md](docker.md). Never put secrets here.
+turns on its Docker sidecar; see [docker.md](docker.md). An optional `bashrc_extra` adds shell customisation (see [below](#shell-customisation-bashrc_extra)). Never put secrets here.
 
 `compose.yaml` is generated from this directory by `scripts/gen-compose.sh` (run by `up.sh` and
 `update.sh`). Do not edit it.
@@ -43,7 +43,7 @@ file, `gen-compose` fails with `instances/<n>/bashrc_extra must be a regular fil
 
 Limits:
 
-- Interactive bash shells only: terminals and `docker compose exec orca-<n> bash`. Not `bash -c` and not
+- Interactive bash shells only: terminals you open yourself (for example `docker compose exec orca-<n> bash`). Not `bash -c` and not
   scripts or commands the agent spawns.
 - It runs in the agent's shell, so it must hold no secrets. Environment variables the agent needs belong
   in `tokens.env` (see the git identity section in [host-secrets.md](host-secrets.md)).
