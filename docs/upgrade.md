@@ -56,3 +56,19 @@ to `image/Dockerfile.custom` (git-ignored), edit it, and put `ORCA_IMAGE=my-flee
 git-ignored `.env`. `scripts/ensure-image.sh` then builds it `FROM` the base, and compose runs it
 for every instance. `--rebuild` rebuilds both, so a custom image follows a new base. Keep it free of
 secrets and per-instance state; run `scripts/check-image.sh my-fleet:latest` after building.
+
+## Prebuilt image (optional)
+
+The `publish-image` workflow builds the image, runs `check-image.sh` and `check-volumes.sh` on it, and only then pushes it to
+`ghcr.io/jmvrbanac/orca-fleet` (tags `latest`, `YYYYMMDD`, `sha-<commit>`; linux/amd64). It runs when `image/` changes on
+`master`, weekly, and on demand. Building locally with `scripts/update.sh` stays the default and needs no registry.
+
+To use the prebuilt image instead of building:
+
+```
+docker pull ghcr.io/jmvrbanac/orca-fleet:latest
+docker tag ghcr.io/jmvrbanac/orca-fleet:latest orca-fleet/golden:latest
+```
+
+`scripts/ensure-image.sh` then sees the base image and skips the build (`update.sh` still rebuilds it, so skip that step
+or re-pull afterwards). The package is private until the repo owner makes it public in the GitHub package settings.
