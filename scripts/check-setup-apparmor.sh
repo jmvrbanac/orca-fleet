@@ -104,7 +104,7 @@ cat >"$tmp/bin/docker" <<'EOS'
 #!/bin/sh
 echo "$@" >>"$STUB_LOG"
 case "$1" in
-  build) : >"$STUB_BUILT"; exit 0 ;;
+  build|pull) : >"$STUB_BUILT"; exit 0 ;;
   image) [ -e "$STUB_BUILT" ]; exit $? ;;
   run) if [ -e "$STUB_BUILT" ]; then echo "docker: Error response from daemon: AppArmor profile \"orca-fleet-dind\" not found" >&2; exit 126
        else echo "Unable to find image 'x' locally" >&2; exit 125; fi ;;
@@ -113,6 +113,6 @@ exit 0
 EOS
 export STUB_LOG="$tmp/up.log" STUB_BUILT="$tmp/built"; : >"$STUB_LOG"; rm -f "$STUB_BUILT"
 mkdir "$tmp/profiles.up"
-chk "up.sh on a fresh host refuses (profile missing) after building the image" '! env FLEET_DIR="$uf" FLEET_SECRETS_DIR="$tmp/upsecrets" FLEET_UID="$(id -u)" APPARMOR_ENABLED_FILE="$tmp/enabled" APPARMOR_PROFILES_FILE="$tmp/profiles.up" "$ur/scripts/up.sh" -d >"$tmp/up.out" 2>&1 && grep -q "scripts/setup-apparmor.sh" "$tmp/up.out" && ! grep -qi "warn" "$tmp/up.out" && ! grep -q "^compose" "$STUB_LOG" && [ "$(grep -n "^build" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "^run" "$STUB_LOG" | head -1 | cut -d: -f1)" ]'
+chk "up.sh on a fresh host refuses (profile missing) after building the image" '! env FLEET_DIR="$uf" FLEET_SECRETS_DIR="$tmp/upsecrets" FLEET_UID="$(id -u)" APPARMOR_ENABLED_FILE="$tmp/enabled" APPARMOR_PROFILES_FILE="$tmp/profiles.up" "$ur/scripts/up.sh" -d >"$tmp/up.out" 2>&1 && grep -q "scripts/setup-apparmor.sh" "$tmp/up.out" && ! grep -qi "warn" "$tmp/up.out" && ! grep -q "^compose" "$STUB_LOG" && [ "$(grep -nE "^(build|pull)" "$STUB_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n "^run" "$STUB_LOG" | head -1 | cut -d: -f1)" ]'
 
 [ $fail = 0 ] && echo "check-setup-apparmor: OK"; exit $fail

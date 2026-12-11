@@ -22,6 +22,8 @@ jobs:
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y jq
       - name: Build
+        env:
+          ORCA_IMAGE_SOURCE: local
         run: bash scripts/ensure-image.sh --rebuild
       - name: Check image
         run: bash scripts/check-image.sh orca-fleet/golden:latest

@@ -42,6 +42,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y jq
       - name: Build image
         if: steps.changed.outputs.run == '1'
+        env:
+          ORCA_IMAGE_SOURCE: local
         run: bash scripts/ensure-image.sh --rebuild
       - name: Check image
         if: steps.changed.outputs.run == '1'

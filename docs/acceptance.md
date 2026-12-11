@@ -137,7 +137,7 @@ Details: [instances.md](instances.md#shell-customisation-bashrc_extra). The step
 
 Steps:
 
-1. Rebuild the image once: `scripts/update.sh` (or `scripts/ensure-image.sh --rebuild`).
+1. Rebuild the image once: `scripts/update.sh` (or `scripts/ensure-image.sh --rebuild`). The hook is in the image, so a host using the default pulled image needs the `publish-image` run for that commit to have finished first.
 2. `echo "alias hello='echo hi'" > fleet/instances/work-dev-1/bashrc_extra`, then `scripts/up.sh -d`.
 3. `docker compose exec orca-work-dev-1 bash -ic 'alias'` lists `hello`. (Without a TTY, `bash -ic` prints harmless "no job control" warnings on stderr.)
 4. `docker compose exec orca-work-dev-1 bash -c 'alias'` does not.

@@ -1,11 +1,14 @@
 # Upgrading the golden image
 
-The fleet runs from the single image `orca-fleet/golden:latest`. To upgrade Orca or the
+The fleet runs from the single image `orca-fleet/golden:latest`. By default `scripts/ensure-image.sh` and `scripts/update.sh`
+pull it from `ghcr.io/jmvrbanac/orca-fleet` (see "Prebuilt image" below). To upgrade Orca or the
 Claude CLI, bump `ORCA_VERSION` / `CLAUDE_VERSION` in `image/Dockerfile` (the Orca tarball is
-verified against the release sha256 file at build time), then run `scripts/update.sh --no-pull` (or the steps by hand):
+verified against the release sha256 file at build time), push so the `publish-image` workflow builds it, then run
+`scripts/update.sh` (or the steps by hand). To build from your checkout instead, for example to test an `image/` edit before pushing,
+set `ORCA_IMAGE_SOURCE=local` (see below):
 
 ```bash
-scripts/ensure-image.sh --rebuild                    # rebuilds the base (and your custom image, if any)
+scripts/ensure-image.sh --rebuild                    # pulls the base (or builds it with ORCA_IMAGE_SOURCE=local), then your custom image if any
 scripts/check-image.sh orca-fleet/golden:latest      # must print PASS
 docker compose up -d --force-recreate
 ```
@@ -57,19 +60,21 @@ git-ignored `.env`. `scripts/ensure-image.sh` then builds it `FROM` the base, an
 for every instance. `--rebuild` rebuilds both, so a custom image follows a new base. Keep it free of
 secrets and per-instance state; run `scripts/check-image.sh my-fleet:latest` after building.
 
-## Prebuilt image (optional)
+## Prebuilt image (default)
 
 The `publish-image` workflow builds the image, runs `check-image.sh` and `check-volumes.sh` on it, and only then pushes it to
 `ghcr.io/jmvrbanac/orca-fleet` (tags `latest`, `YYYYMMDD`, `sha-<commit>`; linux/amd64). It runs when `image/` changes on
-`master`, weekly, and on demand. Building locally with `scripts/update.sh` stays the default and needs no registry.
+`master`, weekly, and on demand.
 
-To use it, put this in `.env` in the repo root (or export it):
-
-```
-ORCA_IMAGE_SOURCE=ghcr
-```
-
-`scripts/ensure-image.sh` and `scripts/update.sh` then pull `ghcr.io/jmvrbanac/orca-fleet:latest`, tag it as
+`scripts/ensure-image.sh` and `scripts/update.sh` pull `ghcr.io/jmvrbanac/orca-fleet:latest` by default, tag it as
 `orca-fleet/golden:latest`, and run the same `check-image.sh` before recreating containers. A failed pull stops with an
-error; it never silently builds locally. Remove the line to go back to local builds. A custom image
-(`ORCA_IMAGE`, see above) is still built `FROM` that base.
+error; it never silently builds locally. A custom image (`ORCA_IMAGE`, see above) is still built `FROM` that base.
+
+To build from `image/Dockerfile` in your checkout instead (after editing `image/`, offline, or on a host the published
+architecture does not cover), put this in `.env` in the repo root or export it:
+
+```
+ORCA_IMAGE_SOURCE=local
+```
+
+Edits to `image/` have no effect on a host using the default until the workflow has published them.
