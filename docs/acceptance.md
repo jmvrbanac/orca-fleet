@@ -130,6 +130,30 @@ guarantee, which offline checks only verify on the generated config. Record any 
 |------|-----|--------|-------|
 | | | | |
 
+## 6.6 Per-instance shell customisation (`bashrc_extra`)
+
+Details: [instances.md](instances.md#shell-customisation-bashrc_extra). The steps use `work-dev-1`;
+`<other>` is an instance without the file.
+
+Steps:
+
+1. Rebuild the image once: `scripts/update.sh` (or `scripts/ensure-image.sh --rebuild`).
+2. `echo "alias hello='echo hi'" > fleet/instances/work-dev-1/bashrc_extra`, then `scripts/up.sh -d`.
+3. `docker compose exec orca-work-dev-1 bash -ic 'alias'` lists `hello`.
+4. `docker compose exec orca-work-dev-1 bash -c 'alias'` does not.
+5. `docker compose exec orca-work-dev-1 sh -c 'echo x >> /etc/orca/bashrc_extra'` fails (read-only file system).
+6. Open a terminal from the Orca IDE on that instance and run `alias`. Record whether it shows `hello`.
+   Also check a shell Claude spawns (ask it to run `alias`). Both are unverified; record which load the file.
+7. Edit the file, `docker compose up -d --force-recreate orca-work-dev-1`, and confirm the new content is seen.
+8. `<other>` has no `/etc/orca/bashrc_extra`, its interactive shells print no error, and after
+   `scripts/update.sh` its services, volumes and environment are unchanged.
+
+Expected: steps 3 and 5 as stated, step 4 empty of `hello`, step 8 unchanged. Step 6 is the open question.
+
+| Date | Who | Result | Notes |
+|------|-----|--------|-------|
+| | | | |
+
 ## Static checks (verified offline in this change)
 
 Run everything with one command:
@@ -149,4 +173,4 @@ It prints one `PASS`, `FAIL` or `SKIPPED (reason)` line per check, then a summar
 | `scripts/check-volumes.sh` | State in a named volume survives container recreation (needs docker and the image) |
 
 The image checks print `SKIPPED (reason)` when docker or the image is missing. These checks do
-not prove live behavior: the tables above are the only evidence for 6.1 to 6.5.
+not prove live behavior: the tables above are the only evidence for 6.1 to 6.6.

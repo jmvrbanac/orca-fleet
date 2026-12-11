@@ -35,6 +35,7 @@ your explicit `approve` before acting on a handoff.
 
 - [docs/host-secrets.md](docs/host-secrets.md) secrets layout, modes, ownership, preflight
 - [docs/docker.md](docs/docker.md) opt-in nested Docker per instance (`docker.env`)
+- [docs/instances.md](docs/instances.md#shell-customisation-bashrc_extra) optional per-instance shell file (`bashrc_extra`)
 - [docs/upgrade.md](docs/upgrade.md) upgrading without losing state
 - [docs/acl.md](docs/acl.md) tags, tiers and the policy
 - [docs/prod-approval.md](docs/prod-approval.md) how the prod approval gate works

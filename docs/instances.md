@@ -26,6 +26,39 @@ There is no code or config difference. Whether an instance acts as you or as its
 only which credentials are in its `tokens.env` and `ssh/`: put your own keys and tokens there
 to act as you, or a bot account's to act as that principal.
 
+## Shell customisation (`bashrc_extra`)
+
+An optional file `fleet/instances/<name>/bashrc_extra` (git-ignored with the rest of `fleet/`) is
+mounted read-only at `/etc/orca/bashrc_extra` in `orca-<name>` only, and sourced by the image's
+`/etc/bash.bashrc`. It is a plain shell file, for example:
+
+```
+alias gs='git status -sb'
+export PATH="$HOME/bin:$PATH"
+PS1='[work-dev-1] \w \$ '
+```
+
+Instances without the file are generated exactly as before. If the path exists but is not a regular
+file, `gen-compose` fails with `instances/<n>/bashrc_extra must be a regular file`.
+
+Limits:
+
+- Interactive bash shells only: terminals and `docker compose exec orca-<n> bash`. Not `bash -c` and not
+  scripts or commands the agent spawns.
+- It runs in the agent's shell, so it must hold no secrets. Environment variables the agent needs belong
+  in `tokens.env` (see the git identity section in [host-secrets.md](host-secrets.md)).
+- The container user (uid 1000) must be able to read it. The default mode 0644 is fine; a 0600 file owned
+  by another user is silently skipped.
+- Recreate after editing: `docker compose up -d --force-recreate orca-<name>`. Editors that replace the
+  file leave the old inode mounted, so a plain restart can keep serving the old content.
+- The image must be rebuilt once to carry the hook: `scripts/update.sh` or `scripts/ensure-image.sh --rebuild`.
+- The mount is read-only; the container cannot rewrite the file. A failing command in it affects only the
+  shell that sources it.
+- Unverified until [acceptance](acceptance.md) 6.6: whether Orca's own terminals (opened from the IDE) and
+  the shells Claude spawns load the file. Please report what you see.
+
+Rollback: delete the file and run `scripts/up.sh -d`.
+
 ## Notes
 
 - Only `scripts/up.sh` enforces the host-secrets preflight. Other `docker compose` subcommands bypass it.
