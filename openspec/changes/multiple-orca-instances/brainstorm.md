@@ -13,7 +13,7 @@ restructured artifact; the two complement each other without overlapping.
 
 # Brainstorm: multiple Orca instances (fleet)
 
-Working notes were kept in `ideation/multiple-orca-instances.md` during the conversation. This is the decision log.
+Working notes from the conversation were kept outside the repo. This is the decision log.
 
 ## Background
 

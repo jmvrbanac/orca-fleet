@@ -82,8 +82,8 @@ Secrets never live in this repo; they live on the host (see [docs/host-secrets.m
 
 ## Design history
 
-`openspec/` holds the design record (proposal, design, specs, plan, verify, retrospective) for the
-initial change, and `ideation/` the original brainstorm. They are kept for context, not required to use the project.
+`openspec/` holds the design record (proposal, design, specs, plan, verify, retrospective) for each
+change. It is kept for context, not required to use the project.
 
 ## Contributing and security
 
