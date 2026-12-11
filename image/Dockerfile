@@ -56,6 +56,14 @@ RUN useradd -u 1000 -U --create-home --home-dir /home/orca --shell /bin/bash orc
 
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/orca-entrypoint
 
+# Spec: instance-shell-customization. Interactive shells source an optional, read-only
+# mounted /etc/orca/bashrc_extra; the image ships no such file. `if` form keeps the
+# sourcing of /etc/bash.bashrc returning 0 when the file is absent.
+RUN printf '%s\n' \
+    '# Per-instance shell customisation: fleet/instances/<name>/bashrc_extra, mounted read-only.' \
+    'if [ -r /etc/orca/bashrc_extra ]; then . /etc/orca/bashrc_extra; fi' \
+    >> /etc/bash.bashrc
+
 USER orca
 WORKDIR /home/orca
 ENV ORCA_PORT=6768 \

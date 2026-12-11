@@ -87,6 +87,47 @@ else
   bad "scan 6 (DOCKER_HOST) did not complete"
 fi
 
+# 7. Optional per-instance shell file (spec: instance-shell-customization).
+if scan 'grep -q "/etc/orca/bashrc_extra" /etc/bash.bashrc && echo OK'; then
+  [ "$scan_out" = "OK" ] || bad "bash.bashrc does not source /etc/orca/bashrc_extra"
+else
+  bad "scan 7 (bashrc hook) did not complete"
+fi
+if scan '[ ! -e /etc/orca/bashrc_extra ] || echo BAD'; then
+  [ -n "$scan_out" ] && bad "image ships /etc/orca/bashrc_extra"
+else
+  bad "scan 7 (no shipped bashrc_extra) did not complete"
+fi
+probe_dir=$(mktemp -d)
+trap 'rm -rf "$probe_dir"' EXIT
+chmod 755 "$probe_dir"
+# bx <file> <bash args...>: stdout of bash in the image with <file> mounted as bashrc_extra
+# (omit file with "-" to mount nothing). Stderr dropped (job-control noise without a tty).
+bx() {
+  local f="$1"; shift
+  if [ "$f" = "-" ]; then
+    docker run --rm --entrypoint bash "$img" "$@" 2>/dev/null
+  else
+    docker run --rm -v "$f:/etc/orca/bashrc_extra:ro" --entrypoint bash "$img" "$@" 2>/dev/null
+  fi
+}
+printf 'alias zz_probe=true\n' > "$probe_dir/alias"
+printf 'false\nif then\n' > "$probe_dir/broken"
+chmod 644 "$probe_dir/alias" "$probe_dir/broken"
+case "$(bx "$probe_dir/alias" -ic 'alias zz_probe')" in
+  *zz_probe*) : ;;
+  *) bad "mounted bashrc_extra is not applied to interactive shells" ;;
+esac
+case "$(bx "$probe_dir/alias" -c 'alias zz_probe')" in
+  *zz_probe*) bad "bashrc_extra leaked into a non-interactive shell" ;;
+esac
+out=$(bx "$probe_dir/broken" -ic 'echo still-here'); rc=$?
+case "$out" in
+  *still-here*) [ "$rc" -eq 0 ] || bad "failing bashrc_extra made the shell exit $rc" ;;
+  *) bad "failing or syntactically broken bashrc_extra breaks the interactive shell" ;;
+esac
+[ "$(bx - -ic 'echo ok')" = "ok" ] || bad "interactive shell with no bashrc_extra mounted is not clean"
+
 if [ "$fail" -eq 0 ]; then
   echo "PASS: $img"
 fi
