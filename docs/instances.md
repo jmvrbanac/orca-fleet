@@ -53,6 +53,8 @@ Limits:
   in `tokens.env` (see the git identity section in [host-secrets.md](host-secrets.md)).
 - The container user (uid 1000) must be able to read it. The default mode 0644 is fine; a 0600 file owned
   by another user is silently skipped.
+- Adding or removing the file needs `scripts/up.sh -d`, which regenerates `compose.yaml` (plain `docker compose up` reuses the old file and
+  never adds the mount).
 - Recreate after editing: `docker compose up -d --force-recreate orca-<name>`. Editors that replace the
   file leave the old inode mounted, so a plain restart can keep serving the old content.
 - The image must be rebuilt once to carry the hook: `scripts/update.sh` or `scripts/ensure-image.sh --rebuild`.
