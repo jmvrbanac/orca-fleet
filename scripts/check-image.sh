@@ -112,7 +112,7 @@ bx() {
   fi
 }
 printf 'alias zz_probe=true\n' > "$probe_dir/alias"
-printf 'false\nif then\n' > "$probe_dir/broken"
+printf 'alias zz_broken=true\nfalse\nif then\n' > "$probe_dir/broken"
 chmod 644 "$probe_dir/alias" "$probe_dir/broken"
 case "$(bx "$probe_dir/alias" -ic 'alias zz_probe')" in
   *zz_probe*) : ;;
@@ -121,9 +121,10 @@ esac
 case "$(bx "$probe_dir/alias" -c 'alias zz_probe')" in
   *zz_probe*) bad "bashrc_extra leaked into a non-interactive shell" ;;
 esac
-out=$(bx "$probe_dir/broken" -ic 'echo still-here'); rc=$?
+out=$(bx "$probe_dir/broken" -ic 'alias zz_broken; echo still-here'); rc=$?
 case "$out" in
-  *still-here*) [ "$rc" -eq 0 ] || bad "failing bashrc_extra made the shell exit $rc" ;;
+  *zz_broken*still-here*) [ "$rc" -eq 0 ] || bad "failing bashrc_extra made the shell exit $rc" ;;
+  *still-here*) bad "broken bashrc_extra was not sourced (marker alias missing)" ;;
   *) bad "failing or syntactically broken bashrc_extra breaks the interactive shell" ;;
 esac
 [ "$(bx - -ic 'echo ok')" = "ok" ] || bad "interactive shell with no bashrc_extra mounted is not clean"
