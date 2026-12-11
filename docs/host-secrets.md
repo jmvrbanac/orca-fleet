@@ -11,6 +11,23 @@ Secrets live on the Docker host, outside the repository. Root directory:
   tokens.env   KEY=value lines: GitHub, Linear, Slack and similar tokens
 ```
 
+### Git identity
+
+Git needs both a name and an email to commit, and the container has no `~/.gitconfig`. Put the identity in
+`tokens.env` as environment variables (all four, so author and committer match):
+
+```
+GIT_AUTHOR_NAME=Your Name
+GIT_AUTHOR_EMAIL=you@example.com
+GIT_COMMITTER_NAME=Your Name
+GIT_COMMITTER_EMAIL=you@example.com
+```
+
+With only the email set, `git commit` fails with "Author identity unknown". Env files are read when the
+container is created, so recreate it after editing: `docker compose up -d --force-recreate orca-<name>`.
+(Or run `git config --global user.name ...` once inside the container; that lands in the instance's home volume
+and survives recreates, but is not reproducible from the host.)
+
 ## Quick setup
 
 After `scripts/init-fleet.sh` and editing your instances, run:
