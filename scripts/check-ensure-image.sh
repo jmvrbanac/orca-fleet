@@ -29,4 +29,14 @@ run ORCA_IMAGE=mine:1; chk "custom present: no build" '! grep -q "^build" "$FAKE
 echo "ORCA_IMAGE=mine:2" >"$tmp/repo/.env"
 run; chk ".env ORCA_IMAGE is honoured" 'grep -q -- "-t mine:2" "$FAKE_LOG"'
 ARGS=(--print-image); run ORCA_IMAGE=x:1; chk "--print-image prints and builds nothing" '[ "$(cat $tmp/err)" = "" ] && ! grep -q "^build" "$FAKE_LOG"'
+rm -f "$tmp/repo/.env"; : >"$FAKE_HAVE"; ARGS=()
+run ORCA_IMAGE_SOURCE=ghcr; chk "ghcr: pulls and tags base when missing, no build" 'grep -q "^pull ghcr.io/jmvrbanac/orca-fleet:latest" "$FAKE_LOG" && grep -q "^tag ghcr.io/jmvrbanac/orca-fleet:latest orca-fleet/golden:latest" "$FAKE_LOG" && ! grep -q "^build" "$FAKE_LOG"'
+echo orca-fleet/golden:latest >"$FAKE_HAVE"
+run ORCA_IMAGE_SOURCE=ghcr; chk "ghcr: base present, no pull" '! grep -q "^pull" "$FAKE_LOG"'
+ARGS=(--rebuild); run ORCA_IMAGE_SOURCE=ghcr; chk "ghcr: --rebuild pulls, does not build" 'grep -q "^pull" "$FAKE_LOG" && ! grep -q "^build" "$FAKE_LOG"'
+echo "ORCA_IMAGE_SOURCE=ghcr" >"$tmp/repo/.env"; ARGS=(--rebuild); run; chk "ghcr: .env ORCA_IMAGE_SOURCE honoured" 'grep -q "^pull" "$FAKE_LOG"'
+rm -f "$tmp/repo/.env"; ARGS=(--rebuild); run ORCA_IMAGE_SOURCE=bogus; chk "bad ORCA_IMAGE_SOURCE rejected, nothing run" '[ "$(cat $tmp/rc)" = 2 ] && ! grep -qE "^(build|pull)" "$FAKE_LOG"'
+# A failing pull must fail, not fall back to a local build.
+sed -i 's/^exit 0$/[ "$1" = pull ] \&\& [ -n "${FAKE_PULL_FAIL:-}" ] \&\& exit 1\nexit 0/' "$tmp/bin/docker"
+run ORCA_IMAGE_SOURCE=ghcr FAKE_PULL_FAIL=1; chk "ghcr: failed pull fails without a local build" '[ "$(cat $tmp/rc)" = 1 ] && ! grep -q "^build" "$FAKE_LOG"'
 [ $fail = 0 ] && echo "check-ensure-image: OK"; exit $fail

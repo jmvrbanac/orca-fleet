@@ -3,6 +3,8 @@
 #   scripts/ensure-image.sh [--rebuild | --print-image]
 # Image = $ORCA_IMAGE (env, else a line in ./.env), default orca-fleet/golden:latest (the base).
 # - Base missing (or --rebuild, which also refreshes the debian base layers): built from image/Dockerfile.
+#   With ORCA_IMAGE_SOURCE=ghcr (env, else a line in ./.env) the base is pulled from ghcr.io/jmvrbanac/orca-fleet:latest
+#   (built and checked by the publish-image workflow) and tagged as the base instead; a failed pull is an error, never a silent local build.
 # - --print-image: print the image name the fleet will run and exit.
 # - Custom image (ORCA_IMAGE set to something else): built FROM the base using the git-ignored
 #   image/Dockerfile.custom when it is missing or on --rebuild; otherwise left alone.
@@ -14,6 +16,11 @@ if [ -z "$img" ] && [ -f "$repo/.env" ]; then
   img="$(sed -n 's/^ORCA_IMAGE=//p' "$repo/.env" | tail -n1 | tr -d "\"'")"
 fi
 img="${img:-$base}"
+src="${ORCA_IMAGE_SOURCE:-}"
+if [ -z "$src" ] && [ -f "$repo/.env" ]; then
+  src="$(sed -n 's/^ORCA_IMAGE_SOURCE=//p' "$repo/.env" | tail -n1 | tr -d "\"'")"
+fi
+remote="ghcr.io/jmvrbanac/orca-fleet:latest"
 rebuild=0; [ "${1:-}" = "--rebuild" ] && rebuild=1
 if [ "${1:-}" = "--print-image" ]; then echo "$img"; exit 0; fi
 pull=""; [ "$rebuild" = 1 ] && pull="--pull"
@@ -21,8 +28,14 @@ pull=""; [ "$rebuild" = 1 ] && pull="--pull"
 have() { docker image inspect "$1" >/dev/null 2>&1; }
 
 if [ "$rebuild" = 1 ] || ! have "$base"; then
-  echo "ensure-image: building base image $base" >&2
-  docker build $pull -t "$base" "$repo/image" || exit 1
+  case "$src" in
+    "") echo "ensure-image: building base image $base" >&2
+        docker build $pull -t "$base" "$repo/image" || exit 1 ;;
+    ghcr) echo "ensure-image: pulling base image $remote" >&2
+          docker pull "$remote" || { echo "ensure-image: pull of $remote failed (ORCA_IMAGE_SOURCE=ghcr); unset it to build locally" >&2; exit 1; }
+          docker tag "$remote" "$base" || exit 1 ;;
+    *) echo "ensure-image: ORCA_IMAGE_SOURCE must be empty or 'ghcr' (got '$src')" >&2; exit 2 ;;
+  esac
 fi
 [ "$img" = "$base" ] && exit 0
 
