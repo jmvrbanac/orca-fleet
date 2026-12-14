@@ -38,6 +38,8 @@ RUN apt-get update \
 # key-like file, so they are deleted here, in the layer that creates them (a later layer would not
 # remove them from the image). Only files inside testdata dirs are deleted, so a non-test .pem is
 # never silently stripped. Only `go test` of those stdlib packages needs them.
+# crypto/x509/platform_root_{cert,key}.pem sit outside testdata but are fixtures used only by
+# platform_test.go (the key is a published test private key); they are deleted by exact name.
 RUN set -eux; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       amd64|x64)     arch=amd64; sha="${GO_SHA256_AMD64}" ;; \
@@ -50,6 +52,7 @@ RUN set -eux; \
     tar -xzf "go${GO_VERSION}.linux-$arch.tar.gz" -C /usr/local; \
     rm -f go*.linux-*.tar.gz; \
     find /usr/local/go -path '*/testdata/*' -type f \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -delete; \
+    rm -f /usr/local/go/src/crypto/x509/platform_root_cert.pem /usr/local/go/src/crypto/x509/platform_root_key.pem; \
     /usr/local/go/bin/go version; \
     rm -rf /root/.config
 
