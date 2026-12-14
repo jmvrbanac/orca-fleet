@@ -108,15 +108,16 @@ echo orca-fleet/dev:latest > fleet/instances/<name>/image
 scripts/update.sh
 ```
 
-`update.sh` pulls the dev image (only when some instance names it, so a prod-only host never downloads it), checks it, and
-recreates the containers. To roll back, delete the `image` file and run `scripts/update.sh`; the instance returns to its
+`update.sh` pulls the dev image (only when some instance names it, so a prod-only host never downloads it; it is about 4 GB on
+disk, about 1 GB to download), checks it, and recreates the containers. To roll back, delete the `image` file and run `scripts/update.sh`; the instance returns to its
 default image with its volumes intact.
 
 - **Do not use the dev image on prod instances.** It carries compilers and package managers, which widens what an agent
   holding sensitive credentials can do.
 - The file affects only that instance's `orca-<name>` container. The `ts-` and `dind-` sidecars are unaffected.
 - Instances without the file keep using `ORCA_IMAGE` (or the base). An instance that names `orca-fleet/dev:latest` gets the
-  dev image, not the `Dockerfile.custom` image.
+  dev image, not the `Dockerfile.custom` image. Likewise `ORCA_IMAGE=orca-fleet/dev:latest` is treated as the dev image;
+  `Dockerfile.custom` is never applied to it.
 - Any other image name must already exist locally (load or build it yourself). Otherwise `ensure-image.sh` exits 1 with a
   hint.
 - Without any `image` file, the generated `compose.yaml` is byte-identical to before.

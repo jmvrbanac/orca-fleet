@@ -64,7 +64,16 @@ secrets and per-instance state; run `scripts/check-image.sh my-fleet:latest` aft
 
 `orca-fleet/dev:latest` (published as `ghcr.io/jmvrbanac/orca-fleet-dev:latest`, linux/amd64 and linux/arm64) is the base
 image plus dev tools, built from `image/Dockerfile.dev`. It is opt-in per instance through the `image` file
-([instances.md](instances.md#choosing-an-image-per-instance-image)); do not use it on prod instances.
+([instances.md](instances.md#choosing-an-image-per-instance-image)); do not use it on prod instances. It is large: about
+4 GB on disk once pulled (about 1 GB of compressed content to download), against about 1.3 GB (about 360 MB) for the base image.
+
+Setting `ORCA_IMAGE=orca-fleet/dev:latest` (env or `.env`) makes the dev image the default for every instance. It is still
+treated as the dev image: `ensure-image.sh` pulls it (or builds `image/Dockerfile.dev`), and `image/Dockerfile.custom` is not
+applied to it.
+
+One-time step after the first publish: GHCR creates the `orca-fleet-dev` package as **private**, and hosts pull it without
+logging in, so their pull fails until it is public. In GitHub, open the repository owner's **Packages** →
+`orca-fleet-dev` → **Package settings** → **Change visibility** → **Public**. Only needed once per package.
 
 Contents:
 
@@ -81,7 +90,9 @@ Contents:
 default image plus those named in `image` files), runs `check-image.sh` and `check-volumes.sh` on each, then recreates the
 containers. With `ORCA_IMAGE_SOURCE=local` the dev image is built from `image/Dockerfile.dev` `FROM orca-fleet/golden:latest`
 instead of pulled. `check-image.sh` reads the `org.orca-fleet.variant` label and, for `dev`, also requires `go`, `rustc`,
-`cargo`, `pyenv`, `python` (the pyenv global) and `npm` to run.
+`cargo`, `pyenv`, `python` (the pyenv global) and `npm` to run, the same tools to be on `PATH` in a login shell
+(`bash -l`; Debian's `/etc/profile` resets `PATH`, and the image's `/etc/profile.d/orca-dev.sh` puts the tool directories
+back), and `/opt/pyenv` and `/opt/rustup` to be owned by `orca`.
 
 Bumping versions: edit the `ARG`s at the top of `image/Dockerfile.dev` and the matching checksums, then rebuild.
 
@@ -98,7 +109,8 @@ The build fails on a checksum mismatch rather than trusting a download. Current 
 
 The image must stay free of secret-looking files, so the build strips the public test-fixture keys and certificates that
 Go's standard library and CPython's test suite ship. pip's vendored `certifi` CA bundle is needed and kept; `check-image.sh`
-allowlists exactly that path.
+allowlists exactly that file (`.../site-packages/pip/_vendor/certifi/cacert.pem`), so any other key-like file next to it
+still fails the check.
 
 ## Prebuilt image (default)
 
