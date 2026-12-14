@@ -69,6 +69,15 @@ chk "local: base built before dev" '[ "$(grep -n "^build" "$FAKE_LOG" | head -1 
 echo orca-fleet/golden:latest >"$FAKE_HAVE"; echo orca-fleet/dev:latest >>"$FAKE_HAVE"
 run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=local
 chk "dev present: no build" '! grep -q "^build" "$FAKE_LOG"'
+ARGS=(--rebuild); run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=ghcr
+chk "--rebuild, dev present, ghcr: re-pulls orca-fleet-dev and tags it" 'grep -q "^pull ghcr.io/jmvrbanac/orca-fleet-dev:latest" "$FAKE_LOG" && grep -q "^tag ghcr.io/jmvrbanac/orca-fleet-dev:latest orca-fleet/dev:latest" "$FAKE_LOG" && ! grep -q "^build" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=local
+chk "--rebuild, dev present, local: rebuilds Dockerfile.dev FROM base" 'grep -q "^build -f .*image/Dockerfile.dev --build-arg BASE=orca-fleet/golden:latest -t orca-fleet/dev:latest" "$FAKE_LOG" && ! grep -q "^pull" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
+ARGS=()
+# ORCA_IMAGE naming the dev image is the dev image: never built from Dockerfile.custom (which exists here).
+[ -f "$tmp/repo/image/Dockerfile.custom" ] || touch "$tmp/repo/image/Dockerfile.custom"; echo orca-fleet/golden:latest >"$FAKE_HAVE"; mkfleet
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE=orca-fleet/dev:latest ORCA_IMAGE_SOURCE=local
+chk "ORCA_IMAGE=orca-fleet/dev:latest: built from Dockerfile.dev, not Dockerfile.custom" 'grep -q "Dockerfile.dev .*-t orca-fleet/dev:latest" "$FAKE_LOG" && ! grep -q "Dockerfile.custom" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
 mkfleet; echo orca-fleet/golden:latest >"$FAKE_HAVE"
 run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=ghcr
 chk "no instance image: dev never pulled" '! grep -q "orca-fleet-dev" "$FAKE_LOG"'
