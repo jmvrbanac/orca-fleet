@@ -66,6 +66,25 @@ Limits:
 Rollback: delete the file and run `scripts/up.sh -d` straight away. If the container restarts in between (for example a host
 reboot), Docker can create a root-owned directory at the missing path, and `gen-compose` then refuses until you `sudo rm -r` it.
 
+### Example: an ssh-agent for passphrase-protected keys
+
+The image does not start an `ssh-agent`, so `ssh-add` fails with "Could not open a connection to your authentication
+agent". A key without a passphrase in `~/.ssh` needs no agent: plain `ssh` reads it directly. For a passphrase-protected
+key, this `bashrc_extra` snippet starts one agent per container and shares it across terminals (the agent and its keys
+are lost when the container restarts):
+
+```
+export SSH_AUTH_SOCK=/tmp/ssh-agent.sock
+ssh-add -l >/dev/null 2>&1
+if [ $? -eq 2 ]; then   # 2 = no agent reachable (1 = agent running, no keys)
+  rm -f "$SSH_AUTH_SOCK"; eval "$(ssh-agent -a "$SSH_AUTH_SOCK" -s)" >/dev/null
+fi
+ssh-add -l >/dev/null 2>&1 || ssh-add ~/.ssh/id_ed25519 2>/dev/null
+```
+
+Replace `id_ed25519` with your key's name. `~/.ssh` is the read-only mount of the host's `ssh/` directory. Keys must be a
+classical type (ed25519 recommended): OpenSSH cannot load post-quantum authentication keys ("unknown or unsupported key type").
+
 ## Notes
 
 - Only `scripts/up.sh` enforces the host-secrets preflight. Other `docker compose` subcommands bypass it.
