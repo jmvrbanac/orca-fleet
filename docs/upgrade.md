@@ -60,6 +60,58 @@ git-ignored `.env`. `scripts/ensure-image.sh` then builds it `FROM` the base, an
 for every instance. `--rebuild` rebuilds both, so a custom image follows a new base. Keep it free of
 secrets and per-instance state; run `scripts/check-image.sh my-fleet:latest` after building.
 
+## Dev image
+
+`orca-fleet/dev:latest` (published as `ghcr.io/jmvrbanac/orca-fleet-dev:latest`, linux/amd64 and linux/arm64) is the base
+image plus dev tools, built from `image/Dockerfile.dev`. It is opt-in per instance through the `image` file
+([instances.md](instances.md#choosing-an-image-per-instance-image)); do not use it on prod instances. It is large: about
+4 GB on disk once pulled (about 1 GB of compressed content to download), against about 1.3 GB (about 360 MB) for the base image.
+
+Setting `ORCA_IMAGE=orca-fleet/dev:latest` (env or `.env`) makes the dev image the default for every instance. It is still
+treated as the dev image: `ensure-image.sh` pulls it (or builds `image/Dockerfile.dev`), and `image/Dockerfile.custom` is not
+applied to it.
+
+One-time step after the first publish: GHCR creates the `orca-fleet-dev` package as **private**, and hosts pull it without
+logging in, so their pull fails until it is public. In GitHub, open the repository owner's **Packages** →
+`orca-fleet-dev` → **Package settings** → **Change visibility** → **Public**. Only needed once per package.
+
+Contents:
+
+- Go (`/usr/local/go`), Rust via rustup with the stable toolchain plus clippy and rustfmt (`RUSTUP_HOME=/opt/rustup`,
+  proxies in `/usr/local/bin`), pyenv (`/opt/pyenv`) with the latest CPython installed and set as global, and Debian
+  `nodejs` and `npm`.
+- `/opt/rustup` and `/opt/pyenv` are owned by `orca`, so the agent can run `rustup toolchain install` and `pyenv install`.
+  Those additions live in the container layer and are lost when the image is updated; use the home volume for anything that
+  must persist.
+- `CARGO_HOME` (`~/.cargo`), `GOPATH` (`~/go`) and the npm global prefix (`~/.npm-global`) point into the home volume, so
+  installed crates, Go modules and global npm packages survive updates.
+
+`scripts/update.sh` handles every image in use: it ensures each one (`ensure-image.sh --print-images` lists them: the
+default image plus those named in `image` files), runs `check-image.sh` and `check-volumes.sh` on each, then recreates the
+containers. With `ORCA_IMAGE_SOURCE=local` the dev image is built from `image/Dockerfile.dev` `FROM orca-fleet/golden:latest`
+instead of pulled. `check-image.sh` reads the `org.orca-fleet.variant` label and, for `dev`, also requires `go`, `rustc`,
+`cargo`, `pyenv`, `python` (the pyenv global) and `npm` to run, the same tools to be on `PATH` in a login shell
+(`bash -l`; Debian's `/etc/profile` resets `PATH`, and the image's `/etc/profile.d/orca-dev.sh` puts the tool directories
+back), and `/opt/pyenv` and `/opt/rustup` to be owned by `orca`.
+
+Bumping versions: edit the `ARG`s at the top of `image/Dockerfile.dev` and the matching checksums, then rebuild.
+
+- `GO_VERSION`, `GO_SHA256_AMD64`, `GO_SHA256_ARM64`: from [go.dev/dl](https://go.dev/dl/).
+- `RUSTUP_INIT_VERSION`, `RUSTUP_INIT_SHA256_AMD64`, `RUSTUP_INIT_SHA256_ARM64`: the `.sha256` files next to the
+  rustup-init binaries at `static.rust-lang.org/rustup/archive/<version>/<target>/`.
+- `RUST_TOOLCHAIN`: the Rust release to install (currently `1.100.1`).
+- `PYENV_GIT_TAG`: a pyenv release tag (currently `v2.9.0`). It is not called `PYENV_VERSION` because pyenv reads that
+  variable as the Python version to use.
+- `PYTHON_VERSION`: the CPython release to build and set global (currently `3.15.3`).
+
+The build fails on a checksum mismatch rather than trusting a download. Current pins: Go 1.27.5, rustup-init 1.29.3, Rust
+1.100.1, pyenv v2.9.0, CPython 3.15.3.
+
+The image must stay free of secret-looking files, so the build strips the public test-fixture keys and certificates that
+Go's standard library and CPython's test suite ship. pip's vendored `certifi` CA bundle is needed and kept; `check-image.sh`
+allowlists exactly that file (`.../site-packages/pip/_vendor/certifi/cacert.pem`), so any other key-like file next to it
+still fails the check.
+
 ## Prebuilt image (default)
 
 The `publish-image` workflow builds the image, runs `check-image.sh` and `check-volumes.sh` on it, and only then pushes it to

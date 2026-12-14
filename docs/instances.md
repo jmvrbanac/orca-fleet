@@ -4,7 +4,7 @@ Your fleet config lives in `fleet/` (git-ignored; create it with `scripts/init-f
 `examples/`). Each directory under `fleet/instances/` is one Orca instance. It holds only non-secret
 config: `CLAUDE.md` (mounted read-only at `/home/orca/.claude/CLAUDE.md`) and `tailscale.env` (one line,
 `TS_EXTRA_ARGS=--advertise-tags=tag:...`, read by the instance's sidecar). An instance may also have an optional `docker.env` (non-secret `DIND_MEM_LIMIT` / `DIND_CPUS`, may be empty) that
-turns on its Docker sidecar; see [docker.md](docker.md). An optional `bashrc_extra` adds shell customisation (see [below](#shell-customisation-bashrc_extra)). Never put secrets here.
+turns on its Docker sidecar; see [docker.md](docker.md). An optional `bashrc_extra` adds shell customisation (see [below](#shell-customisation-bashrc_extra)) and an optional `image` file to pick a different image (see [below](#choosing-an-image-per-instance-image)). Never put secrets here.
 
 `compose.yaml` is generated from this directory by `scripts/gen-compose.sh` (run by `up.sh` and
 `update.sh`). Do not edit it.
@@ -84,6 +84,43 @@ ssh-add -l >/dev/null 2>&1 || ssh-add ~/.ssh/id_ed25519 2>/dev/null
 
 Replace `id_ed25519` with your key's name. `~/.ssh` is the read-only mount of the host's `ssh/` directory. Keys must be a
 classical type (ed25519 recommended): OpenSSH cannot load post-quantum authentication keys ("unknown or unsupported key type").
+
+## Choosing an image per instance (`image`)
+
+By default every instance runs the same image (`ORCA_IMAGE`, else the base `orca-fleet/golden:latest`). An optional
+`fleet/instances/<name>/image` file makes one instance run a different image, so you can give a few dev instances
+compilers without putting them on the rest of the fleet.
+
+File format:
+
+- One image reference, for example `orca-fleet/dev:latest`.
+- Blank lines and lines starting with `#` are ignored; CRLF line endings and surrounding whitespace are fine.
+- Exactly one reference must remain. It may use only letters, digits and `. _ / : @ -`, and must start with a letter or
+  digit.
+- It must be a regular file (a directory, or a symlink to nowhere, is an error). An empty, comment-only, multi-value or
+  malformed file makes `gen-compose.sh` fail and name the file.
+
+The published dev image is `ghcr.io/jmvrbanac/orca-fleet-dev:latest`, tagged locally as `orca-fleet/dev:latest`. It adds
+Go, Rust, pyenv with the latest Python, and npm (see [upgrade.md](upgrade.md#dev-image)). To use it:
+
+```
+echo orca-fleet/dev:latest > fleet/instances/<name>/image
+scripts/update.sh
+```
+
+`update.sh` pulls the dev image (only when some instance names it, so a prod-only host never downloads it; it is about 4 GB on
+disk, about 1 GB to download), checks it, and recreates the containers. To roll back, delete the `image` file and run `scripts/update.sh`; the instance returns to its
+default image with its volumes intact.
+
+- **Do not use the dev image on prod instances.** It carries compilers and package managers, which widens what an agent
+  holding sensitive credentials can do.
+- The file affects only that instance's `orca-<name>` container. The `ts-` and `dind-` sidecars are unaffected.
+- Instances without the file keep using `ORCA_IMAGE` (or the base). An instance that names `orca-fleet/dev:latest` gets the
+  dev image, not the `Dockerfile.custom` image. Likewise `ORCA_IMAGE=orca-fleet/dev:latest` is treated as the dev image;
+  `Dockerfile.custom` is never applied to it.
+- Any other image name must already exist locally (load or build it yourself). Otherwise `ensure-image.sh` exits 1 with a
+  hint.
+- Without any `image` file, the generated `compose.yaml` is byte-identical to before.
 
 ## SSH host keys: trust on first use, and how to turn it off
 

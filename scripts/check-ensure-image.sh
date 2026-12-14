@@ -4,7 +4,7 @@ set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)" || exit 1; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/repo/scripts" "$tmp/repo/image"
-cp "$repo/scripts/ensure-image.sh" "$tmp/repo/scripts/"
+cp "$repo/scripts/ensure-image.sh" "$repo/scripts/image-ref.sh" "$repo/scripts/fleet-dir.sh" "$tmp/repo/scripts/"
 cat >"$tmp/bin/docker" <<'EOT'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG"
@@ -43,4 +43,54 @@ rm -f "$tmp/repo/.env"; ARGS=(--rebuild); run ORCA_IMAGE_SOURCE=bogus; chk "bad 
 # A failing pull must fail, not fall back to a local build.
 sed -i 's/^exit 0$/[ "$1" = pull ] \&\& [ -n "${FAKE_PULL_FAIL:-}" ] \&\& exit 1\nexit 0/' "$tmp/bin/docker"
 run ORCA_IMAGE_SOURCE=ghcr FAKE_PULL_FAIL=1; chk "ghcr: failed pull fails without a local build" '[ "$(cat $tmp/rc)" = 1 ] && ! grep -q "^build" "$FAKE_LOG"'
+# --- every image in use (fleet instances' image files) ---
+mkfleet() { rm -rf "$tmp/fleet"; mkdir -p "$tmp/fleet/instances/a" "$tmp/fleet/instances/b" "$tmp/fleet/instances/c"; }
+mkfleet; echo orca-fleet/dev:latest >"$tmp/fleet/instances/a/image"; echo orca-fleet/dev:latest >"$tmp/fleet/instances/b/image"
+ARGS=(--print-images); : >"$FAKE_HAVE"
+out="$(env -u ORCA_IMAGE FLEET_DIR="$tmp/nofleet" bash "$tmp/repo/scripts/ensure-image.sh" --print-images 2>/dev/null)"; rc=$?
+chk "print-images: no fleet prints default only" '[ "$out" = "orca-fleet/golden:latest" ] && [ $rc = 0 ]'
+out="$(env -u ORCA_IMAGE FLEET_DIR="$tmp/fleet" bash "$tmp/repo/scripts/ensure-image.sh" --print-images 2>/dev/null)"
+chk "print-images: lists dev once for two instances" '[ "$out" = "orca-fleet/golden:latest
+orca-fleet/dev:latest" ]'
+echo zeta:1 >"$tmp/fleet/instances/c/image"; echo alpha:1 >"$tmp/fleet/instances/b/image"
+out="$(env -u ORCA_IMAGE FLEET_DIR="$tmp/fleet" bash "$tmp/repo/scripts/ensure-image.sh" --print-images 2>/dev/null)"
+chk "print-images: default first then sorted" '[ "$out" = "orca-fleet/golden:latest
+alpha:1
+orca-fleet/dev:latest
+zeta:1" ]'
+mkfleet; echo orca-fleet/dev:latest >"$tmp/fleet/instances/a/image"; ARGS=()
+echo orca-fleet/golden:latest >"$FAKE_HAVE"
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=ghcr
+chk "dev via ghcr pulls orca-fleet-dev and tags orca-fleet/dev:latest" 'grep -q "^pull ghcr.io/jmvrbanac/orca-fleet-dev:latest" "$FAKE_LOG" && grep -q "^tag ghcr.io/jmvrbanac/orca-fleet-dev:latest orca-fleet/dev:latest" "$FAKE_LOG"'
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=local
+chk "dev via local builds Dockerfile.dev FROM base" 'grep -q "^build -f .*image/Dockerfile.dev --build-arg BASE=orca-fleet/golden:latest -t orca-fleet/dev:latest" "$FAKE_LOG"'
+: >"$FAKE_HAVE"; run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=local
+chk "local: base built before dev" '[ "$(grep -n "^build" "$FAKE_LOG" | head -1 | grep -c golden:latest)" = 1 ] && grep -q "Dockerfile.dev" "$FAKE_LOG"'
+echo orca-fleet/golden:latest >"$FAKE_HAVE"; echo orca-fleet/dev:latest >>"$FAKE_HAVE"
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=local
+chk "dev present: no build" '! grep -q "^build" "$FAKE_LOG"'
+ARGS=(--rebuild); run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=ghcr
+chk "--rebuild, dev present, ghcr: re-pulls orca-fleet-dev and tags it" 'grep -q "^pull ghcr.io/jmvrbanac/orca-fleet-dev:latest" "$FAKE_LOG" && grep -q "^tag ghcr.io/jmvrbanac/orca-fleet-dev:latest orca-fleet/dev:latest" "$FAKE_LOG" && ! grep -q "^build" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=local
+chk "--rebuild, dev present, local: rebuilds Dockerfile.dev FROM base" 'grep -q "^build -f .*image/Dockerfile.dev --build-arg BASE=orca-fleet/golden:latest -t orca-fleet/dev:latest" "$FAKE_LOG" && ! grep -q "^pull" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
+ARGS=()
+# ORCA_IMAGE naming the dev image is the dev image: never built from Dockerfile.custom (which exists here).
+[ -f "$tmp/repo/image/Dockerfile.custom" ] || touch "$tmp/repo/image/Dockerfile.custom"; echo orca-fleet/golden:latest >"$FAKE_HAVE"; mkfleet
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE=orca-fleet/dev:latest ORCA_IMAGE_SOURCE=local
+chk "ORCA_IMAGE=orca-fleet/dev:latest: built from Dockerfile.dev, not Dockerfile.custom" 'grep -q "Dockerfile.dev .*-t orca-fleet/dev:latest" "$FAKE_LOG" && ! grep -q "Dockerfile.custom" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
+mkfleet; echo orca-fleet/golden:latest >"$FAKE_HAVE"
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE_SOURCE=ghcr
+chk "no instance image: dev never pulled" '! grep -q "orca-fleet-dev" "$FAKE_LOG"'
+echo other/thing:1 >"$tmp/fleet/instances/a/image"
+run FLEET_DIR="$tmp/fleet"
+chk "unknown image missing: exit 1 with hint" '[ "$(cat $tmp/rc)" = 1 ] && grep -q "docs/upgrade.md" "$tmp/err" && grep -q "other/thing:1" "$tmp/err"'
+echo other/thing:1 >>"$FAKE_HAVE"
+run FLEET_DIR="$tmp/fleet"
+chk "unknown image present: ok, no build" '[ "$(cat $tmp/rc)" = 0 ] && ! grep -q "^build" "$FAKE_LOG"'
+echo orca-fleet/dev:latest >"$tmp/fleet/instances/a/image"; echo orca-fleet/golden:latest >"$FAKE_HAVE"; echo mine:1 >>"$FAKE_HAVE"
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE=mine:1 ORCA_IMAGE_SOURCE=local
+chk "ORCA_IMAGE custom + dev: both ensured" 'grep -q "Dockerfile.dev .*-t orca-fleet/dev:latest" "$FAKE_LOG" && [ "$(cat $tmp/rc)" = 0 ]'
+rm -f "$tmp/repo/image/Dockerfile.custom"; echo orca-fleet/golden:latest >"$FAKE_HAVE"
+run FLEET_DIR="$tmp/fleet" ORCA_IMAGE=mine:1 ORCA_IMAGE_SOURCE=local
+chk "custom missing + dev: custom still fails" '[ "$(cat $tmp/rc)" = 1 ] && grep -q "Dockerfile.custom" "$tmp/err"'
 [ $fail = 0 ] && echo "check-ensure-image: OK"; exit $fail

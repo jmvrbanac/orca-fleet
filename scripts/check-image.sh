@@ -51,7 +51,10 @@ fi
 #   /proc /sys /dev           pseudo-filesystems
 #   /etc/ssl/certs            system CA bundle (public *.pem, not secrets)
 #   /usr/share/ca-certificates system CA bundle (public, not secrets)
-if scan 'find / \( -path /proc -o -path /sys -o -path /dev -o -path /etc/ssl/certs -o -path /usr/share/ca-certificates \) -prune -o -type f \( -name "id_rsa*" -o -name "id_ed25519*" -o -name "*.pem" \) -print 2>/dev/null'; then
+#   /opt/pyenv/versions/*/lib/python3.*/site-packages/pip/_vendor/certifi/cacert.pem
+#                             pip's vendored CA bundle in the dev image (public, not secrets); that one
+#                             file only, so any other key-like file beside it is still reported
+if scan 'find / \( -path /proc -o -path /sys -o -path /dev -o -path /etc/ssl/certs -o -path /usr/share/ca-certificates -o -path "/opt/pyenv/versions/*/lib/python3.*/site-packages/pip/_vendor/certifi/cacert.pem" \) -prune -o -type f \( -name "id_rsa*" -o -name "id_ed25519*" -o -name "*.pem" \) -print 2>/dev/null'; then
   [ -n "$scan_out" ] && bad "key-like files present:
 $scan_out"
 else
@@ -128,6 +131,38 @@ case "$out" in
   *) bad "failing or syntactically broken bashrc_extra breaks the interactive shell" ;;
 esac
 [ "$(bx - -ic 'echo ok')" = "ok" ] || bad "interactive shell with no bashrc_extra mounted is not clean"
+
+# 8. Dev variant: language toolchains must run (label org.orca-fleet.variant=dev).
+variant=$(docker image inspect --format '{{ index .Config.Labels "org.orca-fleet.variant" }}' "$img" 2>/dev/null)
+if [ "$variant" = "dev" ]; then
+  run go version >/dev/null 2>&1 || bad "go version failed"
+  run rustc --version >/dev/null 2>&1 || bad "rustc --version failed"
+  run cargo --version >/dev/null 2>&1 || bad "cargo --version failed"
+  run pyenv --version >/dev/null 2>&1 || bad "pyenv --version failed"
+  run npm --version >/dev/null 2>&1 || bad "npm --version failed"
+  # Login shells: Debian's /etc/profile resets PATH; /etc/profile.d/orca-dev.sh must restore the toolchains.
+  lout=$(run bash -lc 'for t in go python pyenv cargo rustc npm; do command -v "$t" >/dev/null 2>&1 || echo "$t"; done; echo LOGIN_DONE' 2>/dev/null) || true
+  case "$lout" in
+    *LOGIN_DONE) lmiss=$(printf '%s' "${lout%LOGIN_DONE}" | tr '\n' ' ' | sed 's/ *$//')
+                 [ -z "$lmiss" ] || bad "not on PATH in a login shell (bash -l): $lmiss" ;;
+    *) bad "login shell (bash -lc) did not run" ;;
+  esac
+  # pyenv/rustup trees are orca-owned so the agent can install versions/toolchains without root.
+  for d in /opt/pyenv /opt/rustup; do
+    o=$(run stat -c %U "$d" 2>/dev/null | tr -d '\r')
+    [ "$o" = orca ] || bad "$d is owned by '${o}', not orca"
+  done
+  pyg=$(run pyenv global 2>/dev/null | head -n1 | tr -d '\r')
+  pyv=$(run python --version 2>&1) || pyv=""
+  if [ -z "$pyg" ] || [ "$pyg" = system ]; then
+    bad "pyenv global is not set to a pyenv version (got '${pyg}')"
+  else
+    case "$pyv" in
+      *"$pyg"*) : ;;
+      *) bad "python --version ('$pyv') does not match pyenv global '$pyg'" ;;
+    esac
+  fi
+fi
 
 if [ "$fail" -eq 0 ]; then
   echo "PASS: $img"

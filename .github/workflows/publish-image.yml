@@ -53,8 +53,56 @@ jobs:
           printf 'FROM orca-fleet/golden:latest\nLABEL org.opencontainers.image.source="https://github.com/%s"\n' "$repo" \
             | docker build -t "$dest" -
           docker push "$dest"
-  publish:
+  build-dev:
     needs: build
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - name: Pull the base image built for this architecture
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          repo="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker pull "ghcr.io/${repo}:sha-${GITHUB_SHA::7}-${ARCH}"
+          docker tag "ghcr.io/${repo}:sha-${GITHUB_SHA::7}-${ARCH}" orca-fleet/golden:latest
+      - name: Build dev image
+        run: docker build -f image/Dockerfile.dev --build-arg BASE=orca-fleet/golden:latest -t orca-fleet/dev:latest image
+      - name: Check image
+        run: bash scripts/check-image.sh orca-fleet/dev:latest
+      - name: Check volumes
+        run: bash scripts/check-volumes.sh orca-fleet/dev:latest
+      - name: Push (per-architecture tag)
+        env:
+          REPO: ${{ github.repository }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          repo="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
+          dest="ghcr.io/${repo}-dev:sha-${GITHUB_SHA::7}-${ARCH}"
+          # Label after the checks so the source link is attached without changing what was tested.
+          printf 'FROM orca-fleet/dev:latest\nLABEL org.opencontainers.image.source="https://github.com/%s"\n' "$repo" \
+            | docker build -t "$dest" -
+          docker push "$dest"
+  publish:
+    needs: [build, build-dev]
     runs-on: ubuntu-latest
     steps:
       - name: Publish the multi-arch tags
@@ -65,10 +113,11 @@ jobs:
         run: |
           set -eu
           repo="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"
-          dest="ghcr.io/${repo}"
           sha="sha-${GITHUB_SHA::7}"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          for t in latest "$(date -u +%Y%m%d)" "$sha"; do
-            docker buildx imagetools create -t "$dest:$t" "$dest:$sha-amd64" "$dest:$sha-arm64"
+          for dest in "ghcr.io/${repo}" "ghcr.io/${repo}-dev"; do
+            for t in latest "$(date -u +%Y%m%d)" "$sha"; do
+              docker buildx imagetools create -t "$dest:$t" "$dest:$sha-amd64" "$dest:$sha-arm64"
+            done
+            docker buildx imagetools inspect "$dest:latest"
           done
-          docker buildx imagetools inspect "$dest:latest"

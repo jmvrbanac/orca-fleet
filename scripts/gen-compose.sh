@@ -18,6 +18,8 @@ done
 fleet="$(cd "$fleet" && pwd)"
 case "$fleet" in "$repo"/*) ref="./${fleet#"$repo"/}" ;; *) ref="$fleet" ;; esac   # path as compose sees it
 
+. "$repo/scripts/image-ref.sh"
+declare -A iref=()
 names=(); for d in "$fleet"/instances/*/; do [ -d "$d" ] && names+=("$(basename "$d")"); done
 [ "${#names[@]}" -gt 0 ] || { echo "gen-compose: no instances under $fleet/instances" >&2; exit 1; }
 for n in "${names[@]}"; do
@@ -27,6 +29,12 @@ for n in "${names[@]}"; do
   # Optional bashrc_extra: when present (even as a dangling symlink) it must resolve to a regular file.
   if [ -e "$fleet/instances/$n/bashrc_extra" ] || [ -L "$fleet/instances/$n/bashrc_extra" ]; then
     [ -f "$fleet/instances/$n/bashrc_extra" ] || { echo "gen-compose: instances/$n/bashrc_extra must be a regular file" >&2; exit 1; }
+  fi
+  # Optional image: overrides the image of orca-<name> only. Same regular-file rule; parsed by read_image_ref.
+  if [ -e "$fleet/instances/$n/image" ] || [ -L "$fleet/instances/$n/image" ]; then
+    [ -f "$fleet/instances/$n/image" ] || { echo "gen-compose: instances/$n/image must be a regular file" >&2; exit 1; }
+    v="$(read_image_ref "$fleet/instances/$n/image" 2>&1)" || { echo "gen-compose: instances/$n/image: $v" >&2; exit 1; }
+    iref[$n]="$v"
   fi
 done
 
@@ -81,6 +89,11 @@ for n in "${names[@]}"; do
 
   orca-$n:
     <<: *orca
+EOT
+  [ -n "${iref[$n]:-}" ] && cat >>"$tmp" <<EOT
+    image: ${iref[$n]}
+EOT
+  cat >>"$tmp" <<EOT
     network_mode: service:ts-$n
     depends_on:
       ts-$n:
