@@ -85,6 +85,40 @@ ssh-add -l >/dev/null 2>&1 || ssh-add ~/.ssh/id_ed25519 2>/dev/null
 Replace `id_ed25519` with your key's name. `~/.ssh` is the read-only mount of the host's `ssh/` directory. Keys must be a
 classical type (ed25519 recommended): OpenSSH cannot load post-quantum authentication keys ("unknown or unsupported key type").
 
+## SSH host keys: trust on first use, and how to turn it off
+
+`~/.ssh` is the read-only mount of the host's `ssh/` directory, so ssh cannot record host keys there. The image therefore
+ships `/etc/ssh/ssh_config.d/10-orca-fleet.conf`:
+
+- `StrictHostKeyChecking accept-new`: the first connection to an unknown host is trusted and its key is remembered; a
+  *changed* key is still refused.
+- `UserKnownHostsFile ~/.known_hosts ~/.ssh/known_hosts`: new keys are written to `~/.known_hosts` (home volume), and
+  `~/.ssh/known_hosts` from the host is still read.
+- GitHub's host keys are baked in system-wide (`/etc/ssh/ssh_known_hosts`, checked against GitHub's published fingerprints
+  at build time), so GitHub is never trust-on-first-use.
+
+This suits dev and personal instances. The risk: the agent approves the first connection itself, so a man-in-the-middle on
+that first connect is trusted, and the agent could be steered to connect to hosts you never listed.
+
+**For higher-security instances (prod, anything holding sensitive credentials), turn it off** and pin the hosts instead:
+
+1. On the host, in `/etc/orca-fleet/<name>/ssh/config` (mode 600):
+
+   ```
+   Host *
+       StrictHostKeyChecking yes
+       UserKnownHostsFile ~/.ssh/known_hosts
+   ```
+
+   Your `~/.ssh/config` is read before the image's file, so these values win.
+2. In `/etc/orca-fleet/<name>/ssh/known_hosts`, list exactly the hosts the instance may reach. Get the entries with
+   `ssh-keyscan -t ed25519 host` from your own machine and check the fingerprints out of band. For many hosts you run
+   yourself, one `@cert-authority *.example.com <CA public key>` line covers them all.
+3. Recreate the instance (`docker compose up -d --force-recreate orca-<name>`). Check with
+   `ssh -G <host> | grep -i stricthostkeychecking` (expect `true`) and that an unlisted host is refused.
+
+Entries already saved in `~/.known_hosts` in the home volume are ignored once you switch `UserKnownHostsFile` as above.
+
 ## Notes
 
 - Only `scripts/up.sh` enforces the host-secrets preflight. Other `docker compose` subcommands bypass it.

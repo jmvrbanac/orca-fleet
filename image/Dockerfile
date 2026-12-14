@@ -34,6 +34,31 @@ RUN set -eux; \
     rm -f orca-server-linux-*.tar.gz orca-server-sha256sums.txt; \
     ln -s /opt/orca-server/bin/orca-ide /usr/local/bin/orca-ide
 
+# GitHub host keys, system-wide: ~/.ssh is a read-only mount, so ssh cannot record host keys there.
+# Fetched from the GitHub API, then every key must match the published fingerprint or the build fails
+# (https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+# If GitHub rotates a host key, update the fingerprints here.
+RUN set -eux; \
+    curl -fsSL https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > /etc/ssh/ssh_known_hosts; \
+    [ "$(wc -l < /etc/ssh/ssh_known_hosts)" -eq 3 ]; \
+    ssh-keygen -lf /etc/ssh/ssh_known_hosts | sort > /tmp/kh.got; \
+    printf '%s\n' \
+      '256 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU github.com (ED25519)' \
+      '256 SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM github.com (ECDSA)' \
+      '3072 SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s github.com (RSA)' | sort > /tmp/kh.want; \
+    diff /tmp/kh.want /tmp/kh.got; \
+    rm -f /tmp/kh.want /tmp/kh.got
+
+# Trust on first use for hosts not in a known-hosts file: ~/.ssh is a read-only mount, so new host
+# keys are recorded in ~/.known_hosts (home volume, writable) and still read from ~/.ssh/known_hosts.
+# Higher-security instances turn this off in their ssh/config (see docs/instances.md). The user's
+# ~/.ssh/config is read before this file, so it wins.
+RUN printf '%s\n' \
+    'Host *' \
+    '    StrictHostKeyChecking accept-new' \
+    '    UserKnownHostsFile ~/.known_hosts ~/.ssh/known_hosts' \
+    > /etc/ssh/ssh_config.d/10-orca-fleet.conf
+
 # Editor: vi/vim/editor resolve to neovim.
 RUN for n in vi vim editor; do update-alternatives --install /usr/bin/$n $n /usr/bin/nvim 60; done
 
