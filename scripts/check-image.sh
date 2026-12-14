@@ -51,7 +51,9 @@ fi
 #   /proc /sys /dev           pseudo-filesystems
 #   /etc/ssl/certs            system CA bundle (public *.pem, not secrets)
 #   /usr/share/ca-certificates system CA bundle (public, not secrets)
-if scan 'find / \( -path /proc -o -path /sys -o -path /dev -o -path /etc/ssl/certs -o -path /usr/share/ca-certificates \) -prune -o -type f \( -name "id_rsa*" -o -name "id_ed25519*" -o -name "*.pem" \) -print 2>/dev/null'; then
+#   /opt/pyenv/versions/*/lib/python3.*/site-packages/pip/_vendor/certifi
+#                             pip's vendored CA bundle in the dev image (public cacert.pem, not secrets)
+if scan 'find / \( -path /proc -o -path /sys -o -path /dev -o -path /etc/ssl/certs -o -path /usr/share/ca-certificates -o -path "/opt/pyenv/versions/*/lib/python3.*/site-packages/pip/_vendor/certifi" \) -prune -o -type f \( -name "id_rsa*" -o -name "id_ed25519*" -o -name "*.pem" \) -print 2>/dev/null'; then
   [ -n "$scan_out" ] && bad "key-like files present:
 $scan_out"
 else
