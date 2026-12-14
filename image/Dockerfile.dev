@@ -34,6 +34,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # Go tarball, verified against go.dev's published sha256.
+# Go's stdlib ships public test-fixture keys/certs (src/**/testdata/*.pem); check-image.sh rejects any
+# key-like file, so they are deleted here, in the layer that creates them (a later layer would not
+# remove them from the image). Only `go test` of those stdlib packages needs them.
 RUN set -eux; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       amd64|x64)     arch=amd64; sha="${GO_SHA256_AMD64}" ;; \
@@ -45,6 +48,7 @@ RUN set -eux; \
     echo "$sha  go${GO_VERSION}.linux-$arch.tar.gz" | sha256sum --check; \
     tar -xzf "go${GO_VERSION}.linux-$arch.tar.gz" -C /usr/local; \
     rm -f go*.linux-*.tar.gz; \
+    find /usr/local/go \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -type f -delete; \
     /usr/local/go/bin/go version
 
 # Rust via rustup-init (verified). Toolchains go to RUSTUP_HOME=/opt/rustup; the rustup binary
@@ -73,13 +77,17 @@ RUN set -eux; \
     chown -R orca:orca /opt/rustup
 
 # pyenv at a release tag; latest stable CPython compiled and set global.
+# CPython's own test suite (lib/python3.X/test) ships public test-fixture keys/certs; they are
+# deleted in this layer, after the install and before the chown, so check-image.sh's key scan passes.
 RUN set -eux; \
     git clone --depth 1 --branch "${PYENV_GIT_TAG}" https://github.com/pyenv/pyenv.git /opt/pyenv; \
     export PYENV_ROOT=/opt/pyenv PATH="/opt/pyenv/bin:$PATH"; \
     MAKE_OPTS="-j$(nproc)" pyenv install "${PYTHON_VERSION}"; \
     pyenv global "${PYTHON_VERSION}"; \
     rm -rf /tmp/python-build.* /root/.cache; \
+    find /opt/pyenv \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -type f -delete; \
     /opt/pyenv/shims/python --version; \
+    /opt/pyenv/shims/python -c 'import ssl, sqlite3'; \
     chown -R orca:orca /opt/pyenv
 
 ENV RUSTUP_HOME=/opt/rustup \
