@@ -51,3 +51,12 @@ jobs:
       - name: Check volumes
         if: steps.changed.outputs.run == '1'
         run: bash scripts/check-volumes.sh orca-fleet/golden:latest
+      - name: Build dev image
+        if: steps.changed.outputs.run == '1'
+        run: docker build -f image/Dockerfile.dev --build-arg BASE=orca-fleet/golden:latest -t orca-fleet/dev:latest image
+      - name: Check dev image
+        if: steps.changed.outputs.run == '1'
+        run: bash scripts/check-image.sh orca-fleet/dev:latest
+      - name: Check dev volumes
+        if: steps.changed.outputs.run == '1'
+        run: bash scripts/check-volumes.sh orca-fleet/dev:latest
