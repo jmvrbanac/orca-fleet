@@ -14,6 +14,8 @@ exit 0
 EOT
 chmod +x "$tmp/bin/docker"
 export PATH="$tmp/bin:$PATH" FAKE_LOG="$tmp/log" FAKE_HAVE="$tmp/have"
+# update.sh exports FLEET_DIR (the real fleet) to check-all.sh; the cases below must not see its image files.
+export FLEET_DIR="$tmp/nofleet"
 run() { : >"$FAKE_LOG"; env -u ORCA_IMAGE ORCA_IMAGE_SOURCE=local "$@" bash "$tmp/repo/scripts/ensure-image.sh" "${ARGS[@]}" >/dev/null 2>"$tmp/err"; echo $? >"$tmp/rc"; }
 fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 ARGS=(); : >"$FAKE_HAVE"
