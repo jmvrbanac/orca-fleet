@@ -104,6 +104,21 @@ RUN set -eux; \
     rm -rf /root/.cache /root/.rustup; \
     chown -R orca:orca /opt/pyenv
 
+# Login shells (`bash -l`, ssh): Debian's /etc/profile resets PATH for non-root users, dropping the ENV
+# PATH below; this file (sourced by /etc/profile) prepends the same directories in the same order,
+# skipping any already on PATH so re-sourcing never duplicates them. Keep it in step with ENV PATH.
+RUN set -eux; \
+    printf '%s\n' \
+      '# orca-fleet dev image: toolchain dirs on PATH for login shells (mirrors the image ENV PATH).' \
+      'for _orca_d in /home/orca/.npm-global/bin /home/orca/go/bin /home/orca/.cargo/bin /usr/local/go/bin /opt/pyenv/bin /opt/pyenv/shims; do' \
+      '  case ":${PATH}:" in *":${_orca_d}:"*) ;; *) PATH="${_orca_d}:${PATH}" ;; esac' \
+      'done' \
+      'unset _orca_d' \
+      'export PATH' \
+      > /etc/profile.d/orca-dev.sh; \
+    chown root:root /etc/profile.d/orca-dev.sh; \
+    chmod 0644 /etc/profile.d/orca-dev.sh
+
 ENV RUSTUP_HOME=/opt/rustup \
     PYENV_ROOT=/opt/pyenv \
     CARGO_HOME=/home/orca/.cargo \
