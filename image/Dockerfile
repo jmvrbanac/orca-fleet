@@ -15,7 +15,7 @@ ARG CLAUDE_VERSION=2.1.337
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssh-client jq \
+      ca-certificates curl git openssh-client jq gh neovim \
  && rm -rf /var/lib/apt/lists/*
 
 # Orca server-only tarball, pinned and verified against the release sha256 file.
@@ -33,6 +33,9 @@ RUN set -eux; \
     tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-components=1; \
     rm -f orca-server-linux-*.tar.gz orca-server-sha256sums.txt; \
     ln -s /opt/orca-server/bin/orca-ide /usr/local/bin/orca-ide
+
+# Editor: vi/vim/editor resolve to neovim.
+RUN for n in vi vim editor; do update-alternatives --install /usr/bin/$n $n /usr/bin/nvim 60; done
 
 # Claude CLI (installer writes under $HOME; use a scratch HOME and keep only the binary).
 RUN set -eux; \
