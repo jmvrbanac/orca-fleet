@@ -24,6 +24,7 @@ chk "docker fleet: pulls ts- and dind- sidecars" 'grep -qxF "    (dry run) docke
 chk "docker fleet: no dind for an instance without docker.env" '! grep -q "dind-beta" <<<"$dout"'
 chk "check steps loop over --print-images" 'grep -F "(dry run)" <<<"$out" | grep -F "check-image.sh" | grep -qF -- "--print-images" && grep -F "(dry run)" <<<"$out" | grep -F "check-volumes.sh" | grep -qF -- "--print-images"'
 chk "dry run shows the resolved images" 'grep -qF "<resolved images>" <<<"$out"'
+chk "check steps fail closed when no image resolves" '[ "$(grep -F "(dry run)" <<<"$out" | grep -F "check-" | grep -cF "[ -n \"\$imgs\" ] || exit 1")" = 2 ]'
 chk "never runs down" '! grep -v "^ *#" "$repo/scripts/update.sh" | grep -qE "compose down|down +(-v|--volumes)"'
 chk "--no-pull skips git pull" '! "$repo/scripts/update.sh" --dry-run --no-pull 2>&1 | grep -q "git pull"'
 chk "unknown option rejected" '! "$repo/scripts/update.sh" --bogus >/dev/null 2>&1'

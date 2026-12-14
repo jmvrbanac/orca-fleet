@@ -60,8 +60,8 @@ step "refresh sidecar images" docker compose pull $sidecars
 step "rebuild image (fresh base layers)" scripts/ensure-image.sh --rebuild
 # Every image in use (default first, then distinct per-instance images) is checked, not just the default.
 if [ "$dry" = 1 ]; then echo "    images: <resolved images>"; fi
-step "check image has no baked-in secrets or state" bash -c 'for i in $(scripts/ensure-image.sh --print-images); do scripts/check-image.sh "$i" || exit 1; done'
-step "check image volumes and mountpoints" bash -c 'for i in $(scripts/ensure-image.sh --print-images); do scripts/check-volumes.sh "$i" || exit 1; done'
+step "check image has no baked-in secrets or state" bash -c 'imgs=$(scripts/ensure-image.sh --print-images) || exit 1; [ -n "$imgs" ] || exit 1; for i in $imgs; do scripts/check-image.sh "$i" || exit 1; done'
+step "check image volumes and mountpoints" bash -c 'imgs=$(scripts/ensure-image.sh --print-images) || exit 1; [ -n "$imgs" ] || exit 1; for i in $imgs; do scripts/check-volumes.sh "$i" || exit 1; done'
 # orca-<name> depends_on dind-<name> (service_healthy; check-fleet.sh asserts it), so compose recreates
 # dind-<name> and waits for its daemon before it recreates orca-<name>. <name>-docker keeps the inner state.
 step "recreate containers (volumes kept)" env FLEET_DIR="$FLEET" scripts/up.sh -d --force-recreate
