@@ -59,6 +59,10 @@ AppArmor profile (`scripts/setup-apparmor.sh`) and is not recommended for prod i
 `--dry-run` to see the steps and `--no-pull` if you already updated the checkout. Never use
 `docker compose down -v`.
 
+To give chosen instances Go, Rust, pyenv/Python and npm, put `orca-fleet/dev:latest` in `fleet/instances/<name>/image` and
+run `scripts/update.sh` (not for prod instances); see [docs/instances.md](docs/instances.md#choosing-an-image-per-instance-image)
+and [docs/upgrade.md](docs/upgrade.md#dev-image).
+
 Your config in `fleet/` is never touched by a pull. Because it started as a copy of `examples/`,
 `update.sh` also tells you when `examples/` changed upstream since you ran `init-fleet.sh` (for
 example, an improved prod instruction file), so you can merge what you want. Isolation wiring
