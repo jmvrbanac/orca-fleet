@@ -36,7 +36,7 @@ line="    image: orca-fleet/dev:latest"
 chk "image_override_exact: once, in orca-alpha" '[ "$(svc orca-alpha | grep -cxF -- "$line")" = 1 ] && [ "$(grep -cxF -- "$line" "$tmp/out.yaml")" = 1 ]'
 chk "image_override_exact: right after <<: *orca" 'svc orca-alpha | grep -A1 -xF -- "    <<: *orca" | tail -1 | grep -qxF -- "$line"'
 chk "image_override_exact: absent from ts-*, other orca-*" '! svc ts-alpha | grep -q "image:" && ! svc ts-beta-2 | grep -q "image:" && ! svc orca-beta-2 | grep -q "image:" && ! svc orca-gamma | grep -q "image:"'
-chk "image_override_exact: other services unchanged" 'for s in orca-beta-2 orca-gamma ts-alpha ts-beta-2 ts-gamma; do [ "$(svc $s | sed "s#$f#@F@#g")" = "$(svc $s "$tmp/nofile.yaml" | sed "s#$tmp/f0#@F@#g")" ] || exit 1; done'
+chk "image_override_exact: other services unchanged" '( for s in orca-beta-2 orca-gamma ts-alpha ts-beta-2 ts-gamma; do [ "$(svc $s | sed "s#$f#@F@#g")" = "$(svc $s "$tmp/nofile.yaml" | sed "s#$tmp/f0#@F@#g")" ] || exit 1; done )'
 
 # comments_blank_and_crlf_accepted
 f="$tmp/f2"; mkfleet "$f" "${fleet_std[@]}"; printf '# dev image\r\n\r\n  \r\nregistry.example.com:5000/team/dev@sha256:abc123\r\n\r\n# end\r\n' >"$f/instances/alpha/image"
@@ -88,7 +88,7 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 &
     mkdir -p "$sc/$n/ssh"; chmod 700 "$sc/$n/ssh"; echo "TS_AUTHKEY=tskey-fake" >"$sc/$n/ts.env"; echo "X=fake" >"$sc/$n/tokens.env"
     echo fake >"$sc/$n/ssh/id_fake"; chmod 600 "$sc/$n/ts.env" "$sc/$n/tokens.env" "$sc/$n/ssh/id_fake"; done
   echo N >"$tmp/aa-off"
-  defimg="${ORCA_IMAGE:-orca-fleet/golden:latest}"
+  defimg="$("$repo/scripts/ensure-image.sh" --print-image)"   # env, else <repo>/.env, else the base (as check-fleet)
   cf() {
     if [ $# -gt 0 ]; then set -- env COMPOSE_FILE="$1"; else set -- env; fi
     "$@" FLEET_DIR="$fc" FLEET_SECRETS_DIR="$sc" FLEET_UID="$(id -u)" APPARMOR_ENABLED_FILE="$tmp/aa-off" \
@@ -107,6 +107,19 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 &
   inblk() { sed "/^  $1:\$/,/^\$/{$2}"; }
   mutate image_wrong_on_instance "orca-alpha image orca-fleet/other:1 does not match instances/alpha/image (orca-fleet/dev:latest)" inblk orca-alpha 's#^    image: .*#    image: orca-fleet/other:1#'
   mutate image_on_instance_without_file "orca-beta-2 image orca-fleet/dev:latest is not the default image ($defimg)" inblk orca-beta-2 's#^    <<: \*orca$#&\n    image: orca-fleet/dev:latest#'
+  # check_fleet_default_image_from_dotenv: ORCA_IMAGE set only in <repo>/.env (not exported). docker compose
+  # (--project-directory <repo>) applies it, so check-fleet's default image must come from it too. A copy of
+  # scripts/ in a temp "repo" holds the fixture .env, so the real repo's .env is never touched.
+  rc="$tmp/repo-dotenv"; mkdir -p "$rc"; cp -R "$repo/scripts" "$rc/"; git -C "$rc" init -q
+  printf '# fixture\nORCA_IMAGE=my-fleet:latest\n' >"$rc/.env"
+  cfd() {
+    env -u ORCA_IMAGE "$@" FLEET_DIR="$fc" FLEET_SECRETS_DIR="$sc" FLEET_UID="$(id -u)" APPARMOR_ENABLED_FILE="$tmp/aa-off" \
+      COMPOSE_PROJECT_NAME=orca-gen-image-check "$rc/scripts/check-fleet.sh" >"$tmp/cfd.out" 2>&1
+  }
+  chk "check_fleet_default_image_from_dotenv: passes" 'cfd || { cat "$tmp/cfd.out" >&2; false; }'
+  "$rc/scripts/gen-compose.sh" --fleet "$fc" --out "$tmp/dotenv.yaml" 2>/dev/null
+  inblk orca-beta-2 's#^    <<: \*orca$#&\n    image: orca-fleet/golden:latest#' <"$tmp/dotenv.yaml" >"$tmp/dotenv-mut.yaml"
+  chk "check_fleet_default_image_from_dotenv: golden on a no-file instance fails" '! cfd COMPOSE_FILE="$tmp/dotenv-mut.yaml" && grep -qF "orca-beta-2 image orca-fleet/golden:latest is not the default image (my-fleet:latest)" "$tmp/cfd.out"'
 else
   echo "SKIP: check_fleet_* (docker compose or jq not installed)"
 fi

@@ -35,7 +35,8 @@ qb() { jq -e "$1" <<<"$cfg" >/dev/null 2>&1; }
 orcas=$(q '.services | keys[] | select(startswith("orca-"))')
 [ -n "$orcas" ] || bad "no orca-* services"
 . "$repo/scripts/image-ref.sh"
-default_image="${ORCA_IMAGE:-orca-fleet/golden:latest}"
+# Same resolution as docker compose and ensure-image: $ORCA_IMAGE, else ORCA_IMAGE= in <repo>/.env, else the base.
+default_image="$("$repo/scripts/ensure-image.sh" --print-image)" || { bad "ensure-image.sh --print-image failed"; exit 1; }
 for s in $orcas; do
   n=${s#orca-}
   [ -d "$FLEET/instances/$n" ] || bad "$s has no instances/$n/ directory in $FLEET"
