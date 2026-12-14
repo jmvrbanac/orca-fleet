@@ -36,7 +36,8 @@ RUN apt-get update \
 # Go tarball, verified against go.dev's published sha256.
 # Go's stdlib ships public test-fixture keys/certs (src/**/testdata/*.pem); check-image.sh rejects any
 # key-like file, so they are deleted here, in the layer that creates them (a later layer would not
-# remove them from the image). Only `go test` of those stdlib packages needs them.
+# remove them from the image). Only files inside testdata dirs are deleted, so a non-test .pem is
+# never silently stripped. Only `go test` of those stdlib packages needs them.
 RUN set -eux; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       amd64|x64)     arch=amd64; sha="${GO_SHA256_AMD64}" ;; \
@@ -48,11 +49,13 @@ RUN set -eux; \
     echo "$sha  go${GO_VERSION}.linux-$arch.tar.gz" | sha256sum --check; \
     tar -xzf "go${GO_VERSION}.linux-$arch.tar.gz" -C /usr/local; \
     rm -f go*.linux-*.tar.gz; \
-    find /usr/local/go \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -type f -delete; \
-    /usr/local/go/bin/go version
+    find /usr/local/go -path '*/testdata/*' -type f \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -delete; \
+    /usr/local/go/bin/go version; \
+    rm -rf /root/.config
 
 # Rust via rustup-init (verified). Toolchains go to RUSTUP_HOME=/opt/rustup; the rustup binary
-# moves to /usr/local/bin with the proxies linked to it, and the scratch CARGO_HOME is removed.
+# moves to /usr/local/bin with every proxy rustup-init created (cargo, cargo-fmt, rust-gdb, ...)
+# linked to it, and the scratch CARGO_HOME is removed.
 # /opt/rustup and /opt/pyenv are chowned to orca in the layer that creates them (a separate chown
 # layer would duplicate them) so the agent can `rustup toolchain install` / `pyenv install` without
 # root; such additions live in the container layer and reset on image update.
@@ -70,24 +73,32 @@ RUN set -eux; \
       --profile minimal -c clippy -c rustfmt --default-toolchain "${RUST_TOOLCHAIN}"; \
     rm -f rustup-init; \
     cp /opt/cargo/bin/rustup /usr/local/bin/rustup; \
-    for p in cargo rustc rustdoc rustfmt cargo-clippy clippy-driver; do ln -s rustup "/usr/local/bin/$p"; done; \
+    for p in /opt/cargo/bin/*; do \
+      p="${p##*/}"; [ "$p" = rustup ] || ln -s rustup "/usr/local/bin/$p"; \
+    done; \
+    for p in cargo rustc rustdoc rustfmt cargo-clippy cargo-fmt clippy-driver; do [ -L "/usr/local/bin/$p" ]; done; \
     rm -rf /opt/cargo; \
     RUSTUP_HOME=/opt/rustup rustup set auto-self-update disable; \
     RUSTUP_HOME=/opt/rustup rustc --version; \
+    rm -rf /root/.rustup /root/.cargo; \
     chown -R orca:orca /opt/rustup
 
 # pyenv at a release tag; latest stable CPython compiled and set global.
-# CPython's own test suite (lib/python3.X/test) ships public test-fixture keys/certs; they are
-# deleted in this layer, after the install and before the chown, so check-image.sh's key scan passes.
+# CPython's own test suite (lib/python3.X/test) ships public test-fixture keys/certs; only those are
+# deleted, in this layer, after the install and before the chown, so check-image.sh's key scan passes.
+# pip's vendored CA bundle (certifi cacert.pem) is needed and kept; the build asserts it exists.
+# CPython's configure probes cargo/rustc, and the rustup proxy creates /root/.rustup; it is removed.
 RUN set -eux; \
     git clone --depth 1 --branch "${PYENV_GIT_TAG}" https://github.com/pyenv/pyenv.git /opt/pyenv; \
     export PYENV_ROOT=/opt/pyenv PATH="/opt/pyenv/bin:$PATH"; \
     MAKE_OPTS="-j$(nproc)" pyenv install "${PYTHON_VERSION}"; \
     pyenv global "${PYTHON_VERSION}"; \
-    rm -rf /tmp/python-build.* /root/.cache; \
-    find /opt/pyenv \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -type f -delete; \
+    rm -rf /tmp/python-build.*; \
+    find /opt/pyenv/versions/*/lib/python3.*/test -type f \( -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.pem' \) -delete; \
     /opt/pyenv/shims/python --version; \
     /opt/pyenv/shims/python -c 'import ssl, sqlite3'; \
+    /opt/pyenv/shims/python -c 'import pip._vendor.certifi as c, os; assert os.path.exists(c.where()), c.where()'; \
+    rm -rf /root/.cache /root/.rustup; \
     chown -R orca:orca /opt/pyenv
 
 ENV RUSTUP_HOME=/opt/rustup \
