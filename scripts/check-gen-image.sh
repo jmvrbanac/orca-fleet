@@ -80,4 +80,35 @@ else
   echo "SKIP: valid_yaml (docker compose not installed)"
 fi
 
+# check_fleet_*: scripts/check-fleet.sh compares each orca-* image with instances/<n>/image (or the default
+# image when absent). docker compose config only; never starts anything; AppArmor preflight off via a fixture.
+if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+  fc="$tmp/fc"; mkfleet "$fc" "${fleet_std[@]}"; echo "orca-fleet/dev:latest" >"$fc/instances/alpha/image"
+  sc="$tmp/sc"; for n in alpha beta-2 gamma; do
+    mkdir -p "$sc/$n/ssh"; chmod 700 "$sc/$n/ssh"; echo "TS_AUTHKEY=tskey-fake" >"$sc/$n/ts.env"; echo "X=fake" >"$sc/$n/tokens.env"
+    echo fake >"$sc/$n/ssh/id_fake"; chmod 600 "$sc/$n/ts.env" "$sc/$n/tokens.env" "$sc/$n/ssh/id_fake"; done
+  echo N >"$tmp/aa-off"
+  defimg="${ORCA_IMAGE:-orca-fleet/golden:latest}"
+  cf() {
+    if [ $# -gt 0 ]; then set -- env COMPOSE_FILE="$1"; else set -- env; fi
+    "$@" FLEET_DIR="$fc" FLEET_SECRETS_DIR="$sc" FLEET_UID="$(id -u)" APPARMOR_ENABLED_FILE="$tmp/aa-off" \
+      COMPOSE_PROJECT_NAME=orca-gen-image-check "$repo/scripts/check-fleet.sh" >"$tmp/cf.out" 2>&1
+  }
+  chk "check_fleet_image_fleet_passes" 'cf || { cat "$tmp/cf.out" >&2; false; }'
+  base="$tmp/base.yaml"; "$gen" --fleet "$fc" --out "$base" 2>/dev/null
+  chk "check_fleet_image_fleet_passes: generated copy" 'cf "$base" || { cat "$tmp/cf.out" >&2; false; }'
+  mutate() {
+    local label="$1" msg="$2"; shift 2
+    "$@" <"$base" >"$tmp/mut.yaml"
+    if cmp -s "$base" "$tmp/mut.yaml"; then echo "FAIL: check_fleet_mutation $label: mutation changed nothing" >&2; fail=1; return; fi
+    if cf "$tmp/mut.yaml"; then echo "FAIL: check_fleet_mutation $label: check-fleet passed" >&2; fail=1
+    elif ! grep -qF -- "$msg" "$tmp/cf.out"; then echo "FAIL: check_fleet_mutation $label: no '$msg' in:" >&2; sed 's/^/    /' "$tmp/cf.out" >&2; fail=1; fi
+  }
+  inblk() { sed "/^  $1:\$/,/^\$/{$2}"; }
+  mutate image_wrong_on_instance "orca-alpha image orca-fleet/other:1 does not match instances/alpha/image (orca-fleet/dev:latest)" inblk orca-alpha 's#^    image: .*#    image: orca-fleet/other:1#'
+  mutate image_on_instance_without_file "orca-beta-2 image orca-fleet/dev:latest is not the default image ($defimg)" inblk orca-beta-2 's#^    <<: \*orca$#&\n    image: orca-fleet/dev:latest#'
+else
+  echo "SKIP: check_fleet_* (docker compose or jq not installed)"
+fi
+
 [ $fail = 0 ] && echo "check-gen-image: OK"; exit $fail

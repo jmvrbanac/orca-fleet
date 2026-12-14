@@ -34,12 +34,23 @@ qb() { jq -e "$1" <<<"$cfg" >/dev/null 2>&1; }
 # 3. Per-instance structure
 orcas=$(q '.services | keys[] | select(startswith("orca-"))')
 [ -n "$orcas" ] || bad "no orca-* services"
-images=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.image] | unique | length')
-[ "$images" = 1 ] || bad "orca-* services do not all use the same image ($images distinct)"
+. "$repo/scripts/image-ref.sh"
+default_image="${ORCA_IMAGE:-orca-fleet/golden:latest}"
 for s in $orcas; do
   n=${s#orca-}
   [ -d "$FLEET/instances/$n" ] || bad "$s has no instances/$n/ directory in $FLEET"
   [ -f "$FLEET/instances/$n/CLAUDE.md" ] || bad "instances/$n/CLAUDE.md missing"
+  # Image: instances/<n>/image when present, else the default image
+  got_img=$(q ".services[\"$s\"].image")
+  if [ -e "$FLEET/instances/$n/image" ]; then
+    if want_img=$(read_image_ref "$FLEET/instances/$n/image" 2>/dev/null); then
+      [ "$got_img" = "$want_img" ] || bad "$s image $got_img does not match instances/$n/image ($want_img)"
+    else
+      bad "instances/$n/image is invalid"
+    fi
+  else
+    [ "$got_img" = "$default_image" ] || bad "$s image $got_img is not the default image ($default_image)"
+  fi
   qb ".services[\"ts-$n\"]" || bad "sidecar ts-$n missing"
   [ "$(q ".services[\"$s\"].network_mode")" = "service:ts-$n" ] || bad "$s network_mode is not service:ts-$n"
   [ "$(q ".services[\"$s\"].depends_on[\"ts-$n\"].condition")" = service_healthy ] || bad "$s must depend_on ts-$n with condition service_healthy"
@@ -168,7 +179,7 @@ done
 secret_re='(\.(env|key|pem)$|(^|/)id_[^/]*$|(^|/)known_hosts$|(^|/)compose\.override\.ya?ml$|(^|/)docker-compose\.override\.ya?ml$)'
 if git ls-files | grep -vE '^examples/instances/[^/]+/(tailscale|docker)\.env$' | grep -E "$secret_re" >/dev/null; then bad "secret-like file tracked by git"; fi
 if git ls-files fleet compose.yaml | grep . >/dev/null; then bad "fleet/ or generated compose.yaml is tracked by git (they are git-ignored on purpose)"; fi
-if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env ! -name docker.env.example ! -name bashrc_extra | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
+if find "$FLEET/instances" -type f ! -name CLAUDE.md ! -name README.md ! -name tailscale.env ! -name docker.env ! -name docker.env.example ! -name bashrc_extra ! -name image | grep . >/dev/null; then bad "unexpected files under instances/ (secrets belong in $FLEET_SECRETS_DIR)"; fi
 # instances/<n>/docker.env is non-secret: only the sidecar limits (and comments) allowed
 for f in "$FLEET"/instances/*/docker.env; do
   [ -f "$f" ] || continue
