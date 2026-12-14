@@ -131,6 +131,26 @@ case "$out" in
 esac
 [ "$(bx - -ic 'echo ok')" = "ok" ] || bad "interactive shell with no bashrc_extra mounted is not clean"
 
+# 8. Dev variant: language toolchains must run (label org.orca-fleet.variant=dev).
+variant=$(docker image inspect --format '{{ index .Config.Labels "org.orca-fleet.variant" }}' "$img" 2>/dev/null)
+if [ "$variant" = "dev" ]; then
+  run go version >/dev/null 2>&1 || bad "go version failed"
+  run rustc --version >/dev/null 2>&1 || bad "rustc --version failed"
+  run cargo --version >/dev/null 2>&1 || bad "cargo --version failed"
+  run pyenv --version >/dev/null 2>&1 || bad "pyenv --version failed"
+  run npm --version >/dev/null 2>&1 || bad "npm --version failed"
+  pyg=$(run pyenv global 2>/dev/null | head -n1 | tr -d '\r')
+  pyv=$(run python --version 2>&1) || pyv=""
+  if [ -z "$pyg" ] || [ "$pyg" = system ]; then
+    bad "pyenv global is not set to a pyenv version (got '${pyg}')"
+  else
+    case "$pyv" in
+      *"$pyg"*) : ;;
+      *) bad "python --version ('$pyv') does not match pyenv global '$pyg'" ;;
+    esac
+  fi
+fi
+
 if [ "$fail" -eq 0 ]; then
   echo "PASS: $img"
 fi
