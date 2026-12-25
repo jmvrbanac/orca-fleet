@@ -2,7 +2,7 @@
 # Contains NO secrets, SSH keys, Tailscale, tailnet credentials or instance state.
 # Nothing is COPYed from the fleet dir or host paths (only image/entrypoint.sh).
 # Docker CLI + compose plugin only (no daemon). Stage kept as a FROM line so Dependabot tracks it.
-FROM docker:29-cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c AS docker-cli
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-cli
 
 FROM debian:stable-slim
 
