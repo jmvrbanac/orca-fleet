@@ -9,6 +9,7 @@ Secrets live on the Docker host, outside the repository. Root directory:
   ts.env       TS_AUTHKEY=tskey-...   (key created with this instance's tag)
   ssh/         this instance's SSH keys (id_*, known_hosts, config)
   tokens.env   KEY=value lines: GitHub, Linear, Slack and similar tokens
+  secrets/     optional: credential files, mounted read-only at /home/orca/.secrets
 ```
 
 ### Git identity
@@ -28,6 +29,21 @@ container is created, so recreate it after editing: `docker compose up -d --forc
 (Or run `git config --global user.name ...` once inside the container; that lands in the instance's home volume
 and survives recreates, but is not reproducible from the host.)
 
+### Credential files (`secrets/`)
+
+For credentials that have to be a file, put them in `<root>/<name>/secrets/`. It is optional; when present it is
+mounted read-only at `/home/orca/.secrets` in `orca-<name>` only, and every process in that instance can read it.
+Run `scripts/up.sh -d` after adding or removing the directory.
+
+For example, a kubeconfig:
+
+```
+sudo install -m 600 -o 1000 -g 1000 ./kubeconfig /etc/orca-fleet/<name>/secrets/kubeconfig
+```
+
+Then add `KUBECONFIG=/home/orca/.secrets/kubeconfig` to that instance's `tokens.env` and run `scripts/up.sh -d`.
+The image does not include `kubectl`.
+
 ## Quick setup
 
 After `scripts/init-fleet.sh` and editing your instances, run:
@@ -37,7 +53,7 @@ scripts/setup-secrets.sh --dry-run   # show what it would do
 scripts/setup-secrets.sh             # create the layout below for every instance in fleet/instances/
 ```
 
-It creates the directories and empty `ts.env` / `tokens.env` files with the modes and owners
+It creates the directories (including an empty `secrets/`) and empty `ts.env` / `tokens.env` files with the modes and owners
 described here, fixes the mode or owner of anything that already exists, and uses `sudo` only for
 the steps your user cannot do itself. It never writes secret values and never overwrites a file's
 content, so it is safe to re-run. It prints a to-do per instance (the auth key and its tag, tokens,
@@ -46,8 +62,8 @@ Run it as your normal user, not with `sudo`: it owns the `*.env` files by you (w
 run compose as root instead, chown those files to root afterwards. It refuses a secrets root that already holds
 anything other than instance directories (so a mistyped `FLEET_SECRETS_DIR=/etc` is rejected) and refuses symlinks.
 
-Modes: directories `chmod 700`, files (including everything under `ssh/`) `chmod 600`.
-`ssh/` is mounted into the container read-only (`.ssh:ro`). The `*.env` files are not mounted:
+Modes: directories `chmod 700`, files (including everything under `ssh/` and `secrets/`) `chmod 600`.
+`ssh/` and `secrets/` are mounted into the container read-only (`.ssh:ro`, `.secrets:ro`). The `*.env` files are not mounted:
 compose reads them (`env_file`) and passes their values in as container environment variables.
 That is an accepted deviation from "mounted read-only" for those: the values are visible to
 `docker inspect` and are inherited by every process in an Orca terminal (including `TS_AUTHKEY`
@@ -64,12 +80,14 @@ auth key there.
 sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /etc/orca-fleet /etc/orca-fleet/<name>
 sudo install -m 600 -o "$(id -u)" -g "$(id -g)" /dev/null /etc/orca-fleet/<name>/ts.env     # then edit
 sudo install -m 600 -o "$(id -u)" -g "$(id -g)" /dev/null /etc/orca-fleet/<name>/tokens.env # then edit
-# ssh/ owned by the container uid 1000 (keys 600, dir 700)
+# ssh/ and secrets/ (optional) owned by the container uid 1000 (files 600, dirs 700)
 sudo install -d -m 700 -o 1000 -g 1000 /etc/orca-fleet/<name>/ssh
+sudo install -d -m 700 -o 1000 -g 1000 /etc/orca-fleet/<name>/secrets
 ```
 
 Ownership: the container runs as uid 1000 (`orca`), and OpenSSH requires keys to be owned by
-the running user, so `ssh/` and every file in it must be owned by uid 1000 (override the
+the running user, so `ssh/` and every file in it must be owned by uid 1000; the same applies to
+`secrets/`, so the container can read it (override the
 expected uid for the preflight with `FLEET_UID`). The `*.env` files are read by the user
 running `docker compose` (compose injects them), not by the container: they must be
 readable by that user, so the commands above own them by you (if you run compose with sudo
@@ -94,7 +112,8 @@ Before first start, and whenever you rotate, review `<root>/work-prod-1/` agains
       deployed repos). No personal access token, no org-wide token, no admin scope.
 - [ ] `ts.env` holds a key carrying exactly `tag:orca-work-prod`.
 - [ ] No other instance's secrets path appears in the generated `compose.yaml` for `orca-work-prod-1`
-      (it mounts only `work-prod-1/ssh` and `work-prod-1/tokens.env`).
+      (from the secrets root it uses only `work-prod-1/ssh`, `work-prod-1/secrets` and `work-prod-1/tokens.env`).
+- [ ] `secrets/` holds only narrow, revocable deploy credentials.
 - [ ] Each credential can be revoked independently; note where to revoke it.
 
 ## Preflight and starting
