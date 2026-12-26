@@ -5,8 +5,8 @@
 
 ## 2. Host checks and setup
 
-- [ ] 2.1 Check `secrets/` in `scripts/preflight.sh`, with cases in `scripts/check-preflight.sh`
-- [ ] 2.2 Create `secrets/` in `scripts/setup-secrets.sh`, with cases in `scripts/check-setup-secrets.sh`
+- [x] 2.1 Check `secrets/` in `scripts/preflight.sh`, with cases in `scripts/check-preflight.sh`
+- [x] 2.2 Create `secrets/` in `scripts/setup-secrets.sh`, with cases in `scripts/check-setup-secrets.sh`
 - [ ] 2.3 Guard the mount in `scripts/check-fleet.sh`, with mutation cases in `check-gen-secrets.sh`
 
 ## 3. Docs and acceptance
