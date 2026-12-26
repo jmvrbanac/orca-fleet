@@ -35,6 +35,7 @@ run "check-preflight.sh" "$repo/scripts/check-preflight.sh"
 run "check-setup-apparmor.sh" "$repo/scripts/check-setup-apparmor.sh"
 run "check-gen-docker.sh" "$repo/scripts/check-gen-docker.sh"
 run "check-gen-bashrc.sh" "$repo/scripts/check-gen-bashrc.sh"
+run "check-gen-secrets.sh" "$repo/scripts/check-gen-secrets.sh"
 run "check-gen-image.sh" "$repo/scripts/check-gen-image.sh"
 run "check-prod-instructions.sh" "$repo/scripts/check-prod-instructions.sh"
 

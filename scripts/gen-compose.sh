@@ -19,6 +19,8 @@ fleet="$(cd "$fleet" && pwd)"
 case "$fleet" in "$repo"/*) ref="./${fleet#"$repo"/}" ;; *) ref="$fleet" ;; esac   # path as compose sees it
 
 . "$repo/scripts/image-ref.sh"
+# Optional secrets directory: <root>/<name>/secrets on the host, looked up here; compose.yaml keeps the variable form.
+sroot="${FLEET_SECRETS_DIR:-${ORCA_FLEET_SECRETS:-/etc/orca-fleet}}"
 declare -A iref=()
 names=(); for d in "$fleet"/instances/*/; do [ -d "$d" ] && names+=("$(basename "$d")"); done
 [ "${#names[@]}" -gt 0 ] || { echo "gen-compose: no instances under $fleet/instances" >&2; exit 1; }
@@ -35,6 +37,11 @@ for n in "${names[@]}"; do
     [ -f "$fleet/instances/$n/image" ] || { echo "gen-compose: instances/$n/image must be a regular file" >&2; exit 1; }
     v="$(read_image_ref "$fleet/instances/$n/image" 2>&1)" || { echo "gen-compose: instances/$n/image: $v" >&2; exit 1; }
     iref[$n]="$v"
+  fi
+  # Optional secrets directory: when present it must be a real directory, never a symlink.
+  if [ -e "$sroot/$n/secrets" ] || [ -L "$sroot/$n/secrets" ]; then
+    [ -d "$sroot/$n/secrets" ] && [ ! -L "$sroot/$n/secrets" ] \
+      || { echo "gen-compose: $sroot/$n/secrets must be a real directory" >&2; exit 1; }
   fi
 done
 
@@ -117,6 +124,11 @@ EOT
       - $n-claude:/home/orca
       - $n-worktrees:/home/orca/worktrees
       - \${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/$n/ssh:/home/orca/.ssh:ro
+EOT
+  [ -d "$sroot/$n/secrets" ] && cat >>"$tmp" <<EOT
+      - \${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/$n/secrets:/home/orca/.secrets:ro
+EOT
+  cat >>"$tmp" <<EOT
       - $ref/instances/$n/CLAUDE.md:/home/orca/.claude/CLAUDE.md:ro
 EOT
   [ -f "$fleet/instances/$n/bashrc_extra" ] && cat >>"$tmp" <<EOT
