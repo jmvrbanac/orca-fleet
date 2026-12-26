@@ -1,7 +1,7 @@
 ## 1. Compose generation
 
-- [ ] 1.1 Add failing test `scripts/check-gen-secrets.sh` (present, absent, symlink, file) and register it in `check-all.sh`
-- [ ] 1.2 Add the optional mount to `scripts/gen-compose.sh`
+- [x] 1.1 Add failing test `scripts/check-gen-secrets.sh` (present, absent, symlink, file) and register it in `check-all.sh`
+- [x] 1.2 Add the optional mount to `scripts/gen-compose.sh`
 
 ## 2. Host checks and setup
 
