@@ -45,6 +45,10 @@ chk "present_only_on_that_orca" 'run_gen "$f" && only_alpha'
 # orca_fleet_secrets_fallback
 chk "orca_fleet_secrets_fallback" 'rm -f "$tmp/out.yaml"; ORCA_FLEET_SECRETS="$tmp/sec" "$gen" --fleet "$f" --out "$tmp/out.yaml" 2>"$tmp/err" && only_alpha'
 
+# fleet_secrets_dir_wins
+mkdir "$tmp/empty"
+chk "fleet_secrets_dir_wins" 'rm -f "$tmp/out.yaml"; ORCA_FLEET_SECRETS="$tmp/empty" FLEET_SECRETS_DIR="$tmp/sec" "$gen" --fleet "$f" --out "$tmp/out.yaml" 2>"$tmp/err" && only_alpha'
+
 # docker_env_instance
 : >"$f/instances/alpha/docker.env"
 chk "docker_env_instance" 'run_gen "$f" && [ -n "$(svc dind-alpha)" ] && ! svc dind-alpha | grep -q "\.secrets" && [ "$(svc orca-alpha | grep -cxF -- "$line")" = 1 ]'

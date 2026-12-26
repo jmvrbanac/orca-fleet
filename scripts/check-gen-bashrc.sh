@@ -8,6 +8,7 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 gen="$repo/scripts/gen-compose.sh"
 golden="$repo/scripts/testdata/gen-compose-no-docker.golden.yaml"
 tmp="$(mktemp -d)" || exit 1; trap 'rm -rf "$tmp"' EXIT
+export FLEET_SECRETS_DIR="$tmp/nosecrets"   # never read the host's /etc/orca-fleet
 fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 
 mkfleet() {

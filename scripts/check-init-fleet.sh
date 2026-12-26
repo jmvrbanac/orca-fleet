@@ -6,6 +6,7 @@ set -u
 unset FLEET_DIR  # the test builds its own throwaway fleet; an inherited FLEET_DIR (update.sh sets one) would point it at the real one
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)" || exit 1; trap 'rm -rf "$tmp"' EXIT
+export FLEET_SECRETS_DIR="$tmp/nosecrets"   # never read the host's /etc/orca-fleet
 mkdir -p "$tmp/r" && cp -r "$repo/scripts" "$repo/examples" "$tmp/r/" && git -C "$tmp/r" init -q . && git -C "$tmp/r" add -A >/dev/null 2>&1 && git -C "$tmp/r" -c user.name=t -c user.email=t@t commit -qm x
 r="$tmp/r"; fail=0; chk() { if ! eval "$2"; then echo "FAIL: $1" >&2; fail=1; fi; }
 chk "init-fleet creates fleet/" '"$r/scripts/init-fleet.sh" >/dev/null && [ -f "$r/fleet/policy.hujson" ] && [ -f "$r/fleet/instances/work-prod-1/CLAUDE.md" ] && [ -s "$r/fleet/.init-from" ]'
