@@ -8,6 +8,7 @@
 # The real profiles file is root-only: if it cannot be read, probe via the docker daemon instead
 # (docker run --security-opt apparmor=orca-fleet-dind on $ORCA_IMAGE; DOCKER_BIN overrides docker):
 # success passes, an apparmor/profile error fails, anything inconclusive WARNs and passes.
+# <name>/secrets/ is optional; when present it must be a real directory with the same modes and owner as ssh/.
 # Fails with a message naming the exact missing path or loose mode.
 
 _fleet_mode() { stat -c '%a' "$1"; }
@@ -35,6 +36,24 @@ _fleet_gone() {
   fi
 }
 
+# _fleet_private_dir <dir>: dir mode 700, files 600, everything owned by the container uid -> 1 if not
+_fleet_private_dir() {
+  local d="$1" rc=0 f
+  if [ ! -d "$d" ] || [ ! -r "$d" ] || [ ! -x "$d" ]; then
+    echo "PREFLIGHT FAIL: cannot read secret directory $d (permission?)" >&2; return 1
+  fi
+  if [ "$(_fleet_mode "$d")" != 700 ]; then
+    echo "PREFLIGHT FAIL: $d has mode $(_fleet_mode "$d"), expected 700" >&2; rc=1
+  fi
+  while IFS= read -r -d '' f; do
+    [ "$(_fleet_owner "$f")" = "$(_fleet_uid)" ] || { echo "PREFLIGHT FAIL: $f is owned by uid $(_fleet_owner "$f"), expected container uid $(_fleet_uid) (run: chown -R $(_fleet_uid):$(_fleet_uid) $d)" >&2; rc=1; }
+  done < <(find "$d" \( -type d -o -type f \) -print0)
+  while IFS= read -r f; do
+    [ "$(_fleet_mode "$f")" = 600 ] || { echo "PREFLIGHT FAIL: $f has mode $(_fleet_mode "$f"), expected 600" >&2; rc=1; }
+  done < <(find "$d" -type f)
+  return $rc
+}
+
 # fleet_preflight <secrets-root> <instance>...  -> 0 if all secrets exist with correct modes
 fleet_preflight() {
   local root="$1"; shift
@@ -51,18 +70,14 @@ fleet_preflight() {
     done
     if [ ! -e "$root/$name/ssh" ]; then
       _fleet_gone "$root/$name/ssh" directory; rc=1
-    elif [ ! -d "$root/$name/ssh" ] || [ ! -r "$root/$name/ssh" ] || [ ! -x "$root/$name/ssh" ]; then
-      echo "PREFLIGHT FAIL: cannot read secret directory $root/$name/ssh (permission?)" >&2; rc=1
     else
-      if [ "$(_fleet_mode "$root/$name/ssh")" != 700 ]; then
-        echo "PREFLIGHT FAIL: $root/$name/ssh has mode $(_fleet_mode "$root/$name/ssh"), expected 700" >&2; rc=1
-      fi
-      while IFS= read -r -d '' f; do
-        [ "$(_fleet_owner "$f")" = "$(_fleet_uid)" ] || { echo "PREFLIGHT FAIL: $f is owned by uid $(_fleet_owner "$f"), expected container uid $(_fleet_uid) (run: chown -R $(_fleet_uid):$(_fleet_uid) $root/$name/ssh)" >&2; rc=1; }
-      done < <(find "$root/$name/ssh" \( -type d -o -type f \) -print0)
-      while IFS= read -r f; do
-        [ "$(_fleet_mode "$f")" = 600 ] || { echo "PREFLIGHT FAIL: $f has mode $(_fleet_mode "$f"), expected 600" >&2; rc=1; }
-      done < <(find "$root/$name/ssh" -type f)
+      _fleet_private_dir "$root/$name/ssh" || rc=1
+    fi
+    f="$root/$name/secrets"   # optional
+    if [ -L "$f" ] || { [ -e "$f" ] && [ ! -d "$f" ]; }; then
+      echo "PREFLIGHT FAIL: $f must be a real directory, not a symlink or other file" >&2; rc=1
+    elif [ -e "$f" ]; then
+      _fleet_private_dir "$f" || rc=1
     fi
   done
   _fleet_apparmor_check "$@" || rc=1

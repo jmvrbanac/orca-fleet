@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Scaffold the host secrets layout for every instance in your fleet/ (see docs/host-secrets.md).
 #   scripts/setup-secrets.sh [--dry-run]
-# Creates <root>/<name>/{ts.env,tokens.env,ssh/} with the right modes and owners. It never writes
+# Creates <root>/<name>/{ts.env,tokens.env,ssh/,secrets/} with the right modes and owners. It never writes
 # secret values and never overwrites or truncates a file that exists (it only fixes mode/owner).
 # Safe to re-run. Uses sudo only for steps your user cannot do itself.
-# Root: FLEET_SECRETS_DIR, else ORCA_FLEET_SECRETS, else /etc/orca-fleet. ssh/ owner: FLEET_UID (default 1000).
+# Root: FLEET_SECRETS_DIR, else ORCA_FLEET_SECRETS, else /etc/orca-fleet. ssh/ and secrets/ owner: FLEET_UID (default 1000).
 set -u
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 dry=0
@@ -75,9 +75,9 @@ ensure_file() {
     fix_attrs "$1" 600 "$me" "$mygid"
   fi
 }
-# ensure_ssh <dir>: dir 700, files 600, everything owned by the container uid.
+# ensure_private_dir <dir>: dir 700, files 600, everything owned by the container uid.
 # If you cannot read the dir (owned by another uid), only its own mode/owner are checked.
-ensure_ssh() {
+ensure_private_dir() {
   local d="$1" bad
   nolink "$d" || return 1
   ensure_dir "$d" 700 "$cuid" "$cuid" || return 1
@@ -117,7 +117,8 @@ for n in "${names[@]}"; do
   ensure_dir "$root/$n" 700 "$me" "$mygid" || rc=1
   ensure_file "$root/$n/ts.env" || rc=1
   ensure_file "$root/$n/tokens.env" || rc=1
-  ensure_ssh "$root/$n/ssh" || rc=1
+  ensure_private_dir "$root/$n/ssh" || rc=1
+  ensure_private_dir "$root/$n/secrets" || rc=1
 done
 [ "$rc" = 0 ] || { echo "setup-secrets: some steps failed" >&2; exit 1; }
 

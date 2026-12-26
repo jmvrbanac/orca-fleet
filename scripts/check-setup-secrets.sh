@@ -50,6 +50,14 @@ chk "refuses / as the root" '! FLEET_SECRETS_DIR=/ "$s" >/dev/null 2>&1'
 echo t >"$tmp/target"; chmod 644 "$tmp/target"; mv "$root/a/tokens.env" "$tmp/tokens.bak"; ln -s "$tmp/target" "$root/a/tokens.env"
 chk "rejects a symlinked secret file, target untouched" '! "$s" >"$tmp/err" 2>&1 && [ "$(mode "$tmp/target")" = 644 ] && grep -qi "symlink" "$tmp/err"'
 rm "$root/a/tokens.env"; mv "$tmp/tokens.bak" "$root/a/tokens.env"
+# --- secrets/ directory ---
+chk "creates an empty secrets/ at 700" '(for n in a b-prod; do [ -d "$root/$n/secrets" ] && [ "$(mode "$root/$n/secrets")" = 700 ] && [ -z "$(ls -A "$root/$n/secrets")" ] || exit 1; done)'
+echo "keepme-secret" >"$root/a/secrets/kube"; chmod 644 "$root/a/secrets/kube"
+chk "fixes a secrets file mode, keeps content" '"$s" >/dev/null 2>&1 && [ "$(mode "$root/a/secrets/kube")" = 600 ] && [ "$(cat "$root/a/secrets/kube")" = keepme-secret ]'
+chk "run after fixing secrets changes nothing" '"$s" >"$tmp/out3" 2>&1 && ! grep -qE "^(create|fixed):" "$tmp/out3"'
+mv "$root/a/secrets" "$tmp/secrets.bak"; mkdir "$tmp/linked"; chmod 755 "$tmp/linked"; ln -s "$tmp/linked" "$root/a/secrets"
+chk "rejects a symlinked secrets dir, target untouched" '! "$s" >"$tmp/err" 2>&1 && [ "$(mode "$tmp/linked")" = 755 ] && grep -q "$root/a/secrets is a symlink" "$tmp/err"'
+rm "$root/a/secrets"; mv "$tmp/secrets.bak" "$root/a/secrets"
 # non-permission failures are reported, not escalated to sudo
 rm -f "$tmp/sudo.log"; rm -rf "$tmp/s2"
 chk "bad FLEET_UID reports the real error and does not use sudo" '! FLEET_SECRETS_DIR="$tmp/s2" FLEET_UID=nosuchuser "$s" >/dev/null 2>"$tmp/err" && [ ! -e "$tmp/sudo.log" ] && grep -qi "invalid" "$tmp/err"'
