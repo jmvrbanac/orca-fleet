@@ -11,6 +11,6 @@
 
 ## 3. Docs and acceptance
 
-- [ ] 3.1 Document in `docs/host-secrets.md` (layout, modes, kubeconfig example, prod checklist, removal)
-- [ ] 3.2 Run `scripts/check-all.sh`
+- [x] 3.1 Document in `docs/host-secrets.md` (layout, modes, kubeconfig example, prod checklist, removal)
+- [x] 3.2 Run `scripts/check-all.sh`
 - [ ] 3.3 (User-run) On a live instance, read a file in `/home/orca/.secrets` and confirm writing fails
