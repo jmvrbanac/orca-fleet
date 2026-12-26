@@ -33,11 +33,13 @@ and survives recreates, but is not reproducible from the host.)
 
 For credentials that have to be a file, put them in `<root>/<name>/secrets/`. It is optional; when present it is
 mounted read-only at `/home/orca/.secrets` in `orca-<name>` only, and every process in that instance can read it.
-Run `scripts/up.sh -d` after adding or removing the directory.
+Run `scripts/up.sh -d` after adding or removing the directory. After removing it this matters because the old
+`compose.yaml` still mounts it: Docker can recreate the path owned by root, and preflight then fails.
 
 For example, a kubeconfig:
 
 ```
+sudo install -d -m 700 -o 1000 -g 1000 /etc/orca-fleet/<name>/secrets
 sudo install -m 600 -o 1000 -g 1000 ./kubeconfig /etc/orca-fleet/<name>/secrets/kubeconfig
 ```
 
@@ -80,7 +82,7 @@ auth key there.
 sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" /etc/orca-fleet /etc/orca-fleet/<name>
 sudo install -m 600 -o "$(id -u)" -g "$(id -g)" /dev/null /etc/orca-fleet/<name>/ts.env     # then edit
 sudo install -m 600 -o "$(id -u)" -g "$(id -g)" /dev/null /etc/orca-fleet/<name>/tokens.env # then edit
-# ssh/ and secrets/ (optional) owned by the container uid 1000 (files 600, dirs 700)
+# ssh/ and, if you use it, the optional secrets/: owned by the container uid 1000 (files 600, dirs 700)
 sudo install -d -m 700 -o 1000 -g 1000 /etc/orca-fleet/<name>/ssh
 sudo install -d -m 700 -o 1000 -g 1000 /etc/orca-fleet/<name>/secrets
 ```

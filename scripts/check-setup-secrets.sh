@@ -58,6 +58,11 @@ chk "run after fixing secrets changes nothing" '"$s" >"$tmp/out3" 2>&1 && ! grep
 mv "$root/a/secrets" "$tmp/secrets.bak"; mkdir "$tmp/linked"; chmod 755 "$tmp/linked"; ln -s "$tmp/linked" "$root/a/secrets"
 chk "rejects a symlinked secrets dir, target untouched" '! "$s" >"$tmp/err" 2>&1 && [ "$(mode "$tmp/linked")" = 755 ] && grep -q "$root/a/secrets is a symlink" "$tmp/err"'
 rm "$root/a/secrets"; mv "$tmp/secrets.bak" "$root/a/secrets"
+# unreadable secrets/: --dry-run leaves mode 0 in place, so no root is needed (root can read it anyway)
+if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$root/a/secrets"; "$s" --dry-run >"$tmp/dry" 2>&1; chmod 700 "$root/a/secrets"
+  chk "to-do notes unreadable secrets/ was not checked" 'grep -q "$root/a/secrets/: .*contents were not checked" "$tmp/dry"'
+fi
 # non-permission failures are reported, not escalated to sudo
 rm -f "$tmp/sudo.log"; rm -rf "$tmp/s2"
 chk "bad FLEET_UID reports the real error and does not use sudo" '! FLEET_SECRETS_DIR="$tmp/s2" FLEET_UID=nosuchuser "$s" >/dev/null 2>"$tmp/err" && [ ! -e "$tmp/sudo.log" ] && grep -qi "invalid" "$tmp/err"'

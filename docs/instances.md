@@ -13,7 +13,7 @@ turns on its Docker sidecar; see [docker.md](docker.md). An optional `bashrc_ext
 
 1. Create `fleet/instances/<name>/CLAUDE.md` and `fleet/instances/<name>/tailscale.env`
    (lowercase letters, digits and hyphens in `<name>`). Copy an existing instance to start.
-2. Create the host secrets in `${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/<name>/` (`ts.env`, `ssh/`, `tokens.env`;
+2. Create the host secrets in `${ORCA_FLEET_SECRETS:-/etc/orca-fleet}/<name>/` (`ts.env`, `ssh/`, `tokens.env`, and optionally `secrets/`;
    see `docs/host-secrets.md`). The Tailscale key must carry the instance's tag.
 3. Add the tag to `tagOwners`, and the ACL rules you want, in `fleet/policy.hujson` (`docs/acl.md`).
 4. Run `scripts/check-fleet.sh`, then `scripts/up.sh -d`.
@@ -23,7 +23,7 @@ No image or compose change is needed. To drop an instance, remove its directory 
 ## "As me" vs "own principal"
 
 There is no code or config difference. Whether an instance acts as you or as its own bot is
-only which credentials are in its `tokens.env` and `ssh/`: put your own keys and tokens there
+only which credentials are in its `tokens.env`, `ssh/` and optional `secrets/`: put your own keys and tokens there
 to act as you, or a bot account's to act as that principal.
 
 ## Shell customisation (`bashrc_extra`)

@@ -134,6 +134,9 @@ for n in "${names[@]}"; do
   elif [ -d "$root/$n/ssh" ] && [ -z "$(find "$root/$n/ssh" -type f -print -quit 2>/dev/null)" ]; then
     echo "    - $root/$n/ssh/: add this instance's keys (owned by uid $cuid, mode 600), or leave empty if none"
   fi
+  if [ -d "$root/$n/secrets" ] && { [ ! -r "$root/$n/secrets" ] || [ ! -x "$root/$n/secrets" ]; }; then
+    echo "    - $root/$n/secrets/: owned by uid $cuid and not readable by you, so its contents were not checked (preflight needs that uid or root)"
+  fi
   case "$n" in *prod*) echo "    - prod: use narrow, deploy-only credentials; review docs/host-secrets.md#narrow-credentials-for-work-prod-1" ;; esac
 done
 echo
