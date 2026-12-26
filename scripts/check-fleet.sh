@@ -94,10 +94,22 @@ for s in $orcas; do
   if [ "$nb" != "$wantb" ] || { [ "$nb" = 1 ] && ! qb ".services[\"$s\"] | $bx | all(.source | endswith(\"/instances/$n/bashrc_extra\"))"; }; then
     bad "$s /etc/orca/bashrc_extra must be mounted exactly once from instances/$n/bashrc_extra (and only when that file exists)"
   fi
+  # Optional <secrets>/<n>/secrets: mounted iff the directory exists, exactly once, :ro, from this instance's own one.
+  # compose makes a relative source absolute (against the repo) but does not always clean it, so clean both sides.
+  src="$FLEET_SECRETS_DIR/$n/secrets"
+  if [ -d "$src" ]; then wants=1; else wants=0; fi
+  case "$src" in /*) ;; *) src="$repo/$src" ;; esac
+  sx='(.volumes // []) | map(select(.target=="/home/orca/.secrets"))'
+  ns=$(q ".services[\"$s\"] | $sx | length")
+  if [ "$ns" != "$wants" ] || { [ "$ns" = 1 ] && { ! qb ".services[\"$s\"] | $sx | all(.type==\"bind\" and .read_only==true)" \
+      || [ "$(realpath -ms -- "$(q ".services[\"$s\"] | $sx | .[0].source")")" != "$(realpath -ms -- "$src")" ]; }; }; then
+    bad "$s /home/orca/.secrets must be mounted read-only exactly once from $n/secrets (and only when that directory exists)"
+  fi
 done
-# bashrc_extra belongs on orca-* services only (sidecars included in the check)
+# bashrc_extra and .secrets belong on orca-* services only (sidecars included in the check)
 for s in $(q '.services | keys[] | select(startswith("orca-") | not)'); do
   qb ".services[\"$s\"] | (.volumes // []) | map(select(.target==\"/etc/orca/bashrc_extra\")) | length==0" || bad "$s mounts /etc/orca/bashrc_extra but is not an orca-* service"
+  qb ".services[\"$s\"] | (.volumes // []) | map(select(.target==\"/home/orca/.secrets\")) | length==0" || bad "$s mounts /home/orca/.secrets but is not an orca-* service"
 done
 # Instances must not share volumes
 dup=$(q '[.services | to_entries[] | select(.key|startswith("orca-")) | .value.volumes[] | select(.type=="volume") | .source] | group_by(.) | map(select(length>1)) | length')

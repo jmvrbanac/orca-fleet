@@ -41,7 +41,7 @@ run "check-prod-instructions.sh" "$repo/scripts/check-prod-instructions.sh"
 
 # Fixture secrets: fake values, modes 600/700, owned by the current user (so the owner
 # check passes without root; FLEET_UID is set to that uid for this run only).
-fx="$tmp/secrets"
+fx="$tmp/secrets"; with_secrets=   # the first instance also gets the optional secrets/ directory
 . "$repo/scripts/fleet-dir.sh"; resolve_fleet_dir || exit 1
 for d in "$FLEET"/instances/*/; do
   [ -d "$d" ] || continue
@@ -51,6 +51,11 @@ for d in "$FLEET"/instances/*/; do
   echo "EXAMPLE_TOKEN=fake" >"$fx/$n/tokens.env"
   echo "fake key" >"$fx/$n/ssh/id_fake"
   chmod 600 "$fx/$n/ts.env" "$fx/$n/tokens.env" "$fx/$n/ssh/id_fake"
+  if [ -z "$with_secrets" ]; then
+    with_secrets=1
+    mkdir "$fx/$n/secrets" && chmod 700 "$fx/$n/secrets"
+    echo "fake secret" >"$fx/$n/secrets/fake" && chmod 600 "$fx/$n/secrets/fake"
+  fi
 done
 if ! command -v docker >/dev/null 2>&1; then
   skipped "check-fleet.sh" "docker not installed"
